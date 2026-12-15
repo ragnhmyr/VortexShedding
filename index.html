@@ -61,6 +61,11 @@ footer{margin-top:16px;font-size:.86rem;color:#465e6d}
 <div class="layout">
 <section aria-labelledby="cycles-heading">
   <h2 id="cycles-heading">Load cycles by frequency and mean wind speed</h2>
+  <fieldset class="arrangement">
+    <legend>Tube arrangement</legend>
+    <label><input type="radio" name="plot-arrangement" value="isolated" data-arrangement> Isolated tube</label>
+    <label><input type="radio" name="plot-arrangement" value="row" data-arrangement checked> In-line row</label>
+  </fieldset>
   <div class="summary" aria-live="polite">
     <div class="stat"><span>Raw lifetime count</span><strong id="count"></strong><span id="minimum" hidden>Recommended minimum 10,000</span></div>
     <div class="stat"><span>Lifetime average</span><strong id="per-second"></strong><span id="per-minute"></span></div>
@@ -104,16 +109,16 @@ footer{margin-top:16px;font-size:.86rem;color:#465e6d}
   <h2 id="response-heading">Peak beam response</h2>
   <fieldset class="arrangement">
     <legend>Tube arrangement</legend>
-    <label><input type="radio" name="arrangement" id="arrangement-isolated" value="isolated"> Isolated tube</label>
-    <label><input type="radio" name="arrangement" id="arrangement-row" value="row" checked> In-line row</label>
+    <label><input type="radio" name="response-arrangement" value="isolated" data-arrangement> Isolated tube</label>
+    <label><input type="radio" name="response-arrangement" value="row" data-arrangement checked> In-line row</label>
   </fieldset>
   <p class="muted">Approach 1 estimates the peak vibration amplitude for the first beam mode at resonance. The amplitude is measured from the mean position to one extreme. All four diagrams show the same instant, with the largest displacement drawn downwards.</p>
   <p id="response-summary" class="response-note"></p>
   <div id="response-figures" class="response-grid">
     <div class="diagram"><h3>Peak displacement</h3><p class="muted">Cross-wind displacement [mm], with the mean position at zero.</p><svg id="displacement-diagram" viewBox="0 0 460 205" role="img" aria-label="Cross-wind displacement along the tube, with the largest displacement drawn downwards"></svg></div>
     <div class="diagram"><h3>Equivalent force and support reactions</h3><p class="muted">Distributed transverse inertia load [N/m]. Blue arrows show where the grating reactions act and their directions.</p><svg id="force-diagram" viewBox="0 0 460 205" role="img" aria-label="Signed equivalent distributed force and grating reactions along the tube"></svg><p id="reactions"></p></div>
-    <div class="diagram"><h3>Shear force</h3><p class="muted">Internal shear [kN]</p><svg id="shear-diagram" viewBox="0 0 460 205" role="img" aria-label="Signed shear diagram with jumps at the grating reactions"></svg></div>
-    <div class="diagram"><h3>Bending moment</h3><p class="muted">Internal bending moment [kN·m]. Hogging (negative) is above the beam and sagging (positive) is below.</p><svg id="moment-diagram" viewBox="0 0 460 205" role="img" aria-label="Bending moment on the tension side, with negative values above the beam and positive values below"></svg></div>
+    <div class="diagram"><h3>Shear force</h3><p class="muted">Internal shear [kN]</p><svg id="shear-diagram" viewBox="0 0 460 250" role="img" aria-label="Signed shear diagram with jumps at the grating reactions" aria-describedby="shear-support-description"></svg></div>
+    <div class="diagram"><h3>Bending moment</h3><p class="muted">Internal bending moment [kN·m]. Hogging (negative) is above the beam and sagging (positive) is below.</p><svg id="moment-diagram" viewBox="0 0 460 250" role="img" aria-label="Bending moment on the tension side, with negative values above the beam and positive values below" aria-describedby="moment-support-description"></svg></div>
   </div>
   <details id="convergence">
     <summary>Peak displacement calculation and convergence</summary>
@@ -370,6 +375,7 @@ function beamDiagrams(mode, shape, amplitude) {
     return reaction;
   }));
   const samples = [];
+  const supportCuts = [];
   let shear = 0, moment = 0;
   shape.pieces.forEach(({x, h, c, critical}, i) => {
     const supportIndex = mode.supportDofs.indexOf(2 * i);
@@ -387,12 +393,15 @@ function beamDiagrams(mode, shape, amplitude) {
       };
     };
     const divisions = [0, .2, .4, .6, .8, ...critical, 1].sort((a, b) => a - b);
+    if (supportIndex >= 0) {
+      supportCuts.push({below: samples.at(-1), above: pointAt(0)});
+    }
     samples.push(...divisions.map(pointAt));
     const end = pointAt(1);
     shear = end.shear * 1000;
     moment = end.moment * 1000;
   });
-  return {samples, reactions};
+  return {samples, reactions, supportCuts};
 }
 
 const get = id => document.getElementById(id);
@@ -451,7 +460,9 @@ function drawBeam(length, lower, upper) {
     '<g font-size="13">' + labels.join("") + dimensionLines.join("") + '</g>';
 }
 
-function plotDiagram(id, key, samples, length, lower, upper, peakX, reactions) {
+function plotDiagram(id, key, diagram, length, lower, upper, peakX) {
+  const {samples, reactions, supportCuts} = diagram;
+  const showSupportValues = key === "shear" || key === "moment";
   const limit = Math.max(1e-9, ...samples.map(point => Math.abs(point[key]))) * 1.13;
   const x = distance => 57 + 384 * distance / length;
   const axisDirection = key === "moment" ? 1 : -1;
@@ -463,8 +474,8 @@ function plotDiagram(id, key, samples, length, lower, upper, peakX, reactions) {
     '<text x="51" y="' + (y(value) + 4) + '" text-anchor="end">' + rate(value) + '</text>').join("");
   const labels = [lower, upper].map((support, index) =>
     '<path d="M' + x(support) + ' 16V163" stroke="#718994" stroke-dasharray="4 4"/>' +
-    '<text x="' + x(support) + '" y="' + (index === 0 ? 176 : 187) +
-    '" text-anchor="middle">' + (index === 0 ? "Lower grate" : "Upper grate") + '</text>').join("");
+    (showSupportValues ? "" : '<text x="' + x(support) + '" y="' + (index === 0 ? 176 : 187) +
+    '" text-anchor="middle">' + (index === 0 ? "Lower grate" : "Upper grate") + '</text>')).join("");
   const colour = key === "load" ? "#a33238" : "#136b75";
   let markers = "";
   if (key === "load") {
@@ -487,10 +498,35 @@ function plotDiagram(id, key, samples, length, lower, upper, peakX, reactions) {
   if (key === "displacement") {
     markers = '<circle cx="' + x(peakX) + '" cy="' + y(-limit / 1.13) + '" r="4" fill="#ae552c"/>';
   }
-  get(id).innerHTML = '<g font-family="system-ui,sans-serif" font-size="10" fill="#465e6d">' +
+  let callouts = "", description = "";
+  if (showSupportValues) {
+    const unit = key === "shear" ? "kN" : "kN·m";
+    const summaries = supportCuts.map(({below, above}, index) => {
+      const support = index === 0 ? "Lower grating" : "Upper grating";
+      const px = x(above.x);
+      const labelX = index === 0 ? 143 : 345;
+      const continuous = Math.abs(above[key] - below[key]) < 1e-8;
+      const format = value => (Math.abs(value) < .0005 ? 0 : value).toFixed(3);
+      const values = continuous ? [above[key]] : [below[key], above[key]];
+      const reading = continuous ? format(above[key]) + " " + unit :
+        "Below " + format(below[key]) + " · Above " + format(above[key]) + " " + unit;
+      for (const value of values) {
+        markers += '<circle cx="' + px + '" cy="' + y(value) + '" r="3.2" fill="' + colour +
+          '" stroke="white" stroke-width="1"/>';
+      }
+      callouts += '<path d="M' + px + ' 163 V166 L' + labelX + ' 207" stroke="#718994" fill="none"/>' +
+        '<rect x="' + (labelX - 94) + '" y="207" width="188" height="38" rx="5" fill="#f0f6f7"/>' +
+        '<text x="' + labelX + '" y="221" text-anchor="middle" font-weight="600">' + support + '</text>' +
+        '<text x="' + labelX + '" y="237" text-anchor="middle">' + reading + '</text>';
+      return support + ", " + reading;
+    });
+    description = '<desc id="' + key + '-support-description">' + summaries.join(". ") + '.</desc>';
+  }
+  get(id).innerHTML = description + '<g font-family="system-ui,sans-serif" font-size="10" fill="#465e6d">' +
     ticks + labels + '<polyline points="' + line + '" fill="none" stroke="' + colour +
     '" stroke-width="2"/>' + markers +
-    '<text x="57" y="199">Lower tip</text><text x="441" y="199" text-anchor="end">Upper tip</text></g>';
+    '<text x="57" y="199">Lower tip</text><text x="441" y="199" text-anchor="end">Upper tip</text>' +
+    callouts + '</g>';
 }
 
 function updateResponse(mode, shape, settings) {
@@ -511,7 +547,7 @@ function updateResponse(mode, shape, settings) {
     " mm at " + shape.peakX.toFixed(3) + " m from the lower tip, for resonance near " +
     critical.toFixed(2) + " m/s.");
   for (const [id, key] of [["displacement","displacement"],["force","load"],["shear","shear"],["moment","moment"]]) {
-    plotDiagram(id + "-diagram", key, diagram.samples, mode.length, lower, upper, shape.peakX, diagram.reactions);
+    plotDiagram(id + "-diagram", key, diagram, mode.length, lower, upper, shape.peakX);
   }
   get("reactions").innerHTML = diagram.reactions.map(([force, couple], i) => {
     const moment = fixed(i === 0 ? "lower" : "upper") ? couple / 1000 : 0;
@@ -661,6 +697,13 @@ function drawChart(frequency, wind, diameter, st, years, screened) {
 }
 
 let length = initialLength;
+const arrangementInputs = document.querySelectorAll("[data-arrangement]");
+let arrangement = "row";
+function setArrangement(value) {
+  arrangement = value;
+  for (const input of arrangementInputs) input.checked = input.value === arrangement;
+}
+
 let geometryKey = "", responseKey = "", beamMode, shape;
 function setSupportControls(lower, upper) {
   get("lower").max = (length - model.tip - model.minSpan).toFixed(3);
@@ -687,7 +730,7 @@ function update(changed) {
   spacingControl.min = diameterMM;
   const spacingMM = Math.max(diameterMM, number("spacing")), spacing = spacingMM / 1000;
   spacingControl.value = spacingMM;
-  const isRow = get("arrangement-row").checked;
+  const isRow = arrangement === "row";
   get("spacing-control").hidden = !isRow;
   get("inline-spacing").hidden = !isRow;
   get("spacing-ratio").hidden = !isRow;
@@ -752,7 +795,12 @@ function update(changed) {
 }
 
 for (const id of controls) get(id).addEventListener("input", () => update(id));
-for (const id of ["arrangement-isolated", "arrangement-row"]) get(id).addEventListener("change", () => update());
+for (const input of arrangementInputs) {
+  input.addEventListener("change", () => {
+    setArrangement(input.value);
+    update();
+  });
+}
 lengthInput.addEventListener("change", () => {
   if (lengthInput.checkValidity()) length = lengthInput.valueAsNumber;
   lengthInput.value = length.toFixed(3);
@@ -762,12 +810,13 @@ get("reset").addEventListener("click", () => {
   length = initialLength;
   lengthInput.value = length.toFixed(3);
   setSupportControls(Number(defaults.lower), Number(defaults.upper));
-  get("arrangement-row").checked = true;
+  setArrangement("row");
   get("spacing").min = defaults.diameter;
   for (const id of controls) get(id).value = defaults[id];
   update();
 });
 new ResizeObserver(() => update()).observe(canvas);
+setArrangement(arrangement);
 update();
 </script>
 </body>
