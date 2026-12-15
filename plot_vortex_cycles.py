@@ -20,7 +20,6 @@ import matplotlib.pyplot as plt
 from matplotlib.ticker import PercentFormatter
 import numpy as np
 
-
 # Equation A.10 note values and PD conversion. Wind velocities use m/s.
 WIND_DISTRIBUTION_FACTOR = 0.20  # Assumes v0 = 0.20 × characteristic mean wind vm
 SECONDS_PER_YEAR = 3.2e7        # PD 6688 convention for converting design life
@@ -28,20 +27,17 @@ MINIMUM_CYCLES = 10_000
 CYCLE_TARGET = 1_000_000        # User's sensitivity target, separate from fatigue resistance
 SCREEN_RATIO = 1.25             # A.1: screen if vcrit exceeds 1.25 × vm
 
-
 def vortex_cycles(design_life_years, frequency_hz, bandwidth, vcrit_mps, v0_mps):
     """Return the raw A.10 count. The velocity inputs may also be arrays."""
     lifetime_s = design_life_years * SECONDS_PER_YEAR
     ratio_squared = (vcrit_mps / v0_mps) ** 2
     return 2 * lifetime_s * frequency_hz * bandwidth * ratio_squared * np.exp(-ratio_squared)
 
-
 def positive_float(value):
     number = float(value)
     if not isfinite(number) or number <= 0.0:
         raise argparse.ArgumentTypeError("Use a finite value greater than zero.")
     return number
-
 
 def plot_sensitivity(args, output):
     diameter_m = args.diameter_mm / 1000
@@ -164,7 +160,6 @@ def plot_sensitivity(args, output):
     plt.close(fig)
     return baseline, comparison, vcrit, wind_at_peak
 
-
 def main():
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n", 1)[0],
                                      formatter_class=argparse.ArgumentDefaultsHelpFormatter)
@@ -193,7 +188,6 @@ def main():
         else:
             print(f"vm = {vm:g} m/s: screened out by A.1")
     print(f"Saved {output}")
-
 
 if __name__ == "__main__":
     main()

@@ -497,7 +497,7 @@ def main():
     if not 0.1 <= args.bandwidth <= 0.3:
         parser.error("--bandwidth must be between 0.1 and 0.3 for this method.")
 
-    output = args.output or Path(f"facade_vortex_{datetime.now():%Y%m%d_%H%M%S_%f}.csv")
+    output = args.output or Path(f"output/facade_vortex_{datetime.now():%Y%m%d_%H%M%S_%f}.csv")
     print("Approach 1 sensitivity. The row assumes in-line, uncoupled circular cylinders.")
     print("No fatigue or HAZ acceptance check. Winds and damping require project evidence.")
     if args.tube_csv:

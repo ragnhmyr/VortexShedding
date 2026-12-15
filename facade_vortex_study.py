@@ -36,7 +36,6 @@ import numpy as np
 from scipy.interpolate import CubicHermiteSpline
 from scipy.linalg import eigh
 
-
 @dataclass(frozen=True)
 class Tube:
     diameter: float = 0.080
@@ -175,7 +174,6 @@ class TubeCase:
     supports: str
     inline_spacing_m: float | None = 0.250
 
-
 # Add a separate entry for each actual tube. Spacing is in the wind direction.
 # Use None when the in-line row geometry has not been established for a tube.
 TUBE_CASES = {
@@ -185,7 +183,6 @@ TUBE_CASES = {
     # "Tube B": TubeCase(Tube(lower_overhang=..., grating_spacing=...,
     #                         upper_overhang=...), "pinned-fixed", None),
 }
-
 
 @dataclass(frozen=True)
 class Mode:
@@ -197,7 +194,6 @@ class Mode:
     # Each region is bounded by modal nodes or a free tip. Its peak shape
     # ordinate is relative to the peak over the whole tube.
     regions: tuple[tuple[float, float, float, float], ...]
-
 
 def modal_properties(beam, frequency, displacement):
     shape = beam.shape(displacement)
@@ -225,7 +221,6 @@ def modal_properties(beam, frequency, displacement):
                 absolute_integral / (4 * np.pi * squared_integral),
                 absolute_integral, tuple(regions))
 
-
 def correlation_factor(beam, mode, amplitude, excitation):
     """A.8 and Table A.4 using the amplitude at each antinode."""
     phi = beam.shape(mode.displacement)
@@ -241,13 +236,11 @@ def correlation_factor(beam, mode, amplitude, excitation):
         integral += abs(phi.integrate(start, start + length))
     return min(0.6, integral / mode.absolute_integral)
 
-
 def vortex_cycles(frequency, vcrit, v0, life, bandwidth):
     """A.10 with the Note 1 recommended floor shown separately."""
     ratio_squared = (vcrit / v0)**2
     raw = 2 * (3.2e7 * life) * frequency * bandwidth * ratio_squared * exp(-ratio_squared)
     return raw, max(10_000.0, raw)
-
 
 def coefficients(diameter, spacing, arrangement):
     if arrangement == "isolated":
@@ -255,7 +248,6 @@ def coefficients(diameter, spacing, arrangement):
     ratio = spacing / diameter
     strouhal = 0.1 + 0.085 * log10(ratio) if ratio <= 9 else 0.18
     return strouhal, float(np.clip(2.5 - 0.1 * ratio, 1.0, 1.5))
-
 
 def solve_case(beam, mode, number, tube_case, name, vm, damping, arrangement, args):
     tube = beam.tube
@@ -341,13 +333,11 @@ def solve_case(beam, mode, number, tube_case, name, vm, damping, arrangement, ar
     ))
     return result
 
-
 def positive(value):
     number = float(value)
     if not isfinite(number) or number <= 0:
         raise argparse.ArgumentTypeError("Enter a finite value greater than zero.")
     return number
-
 
 def show_summary(results):
     active = [r for r in results if r["peak_mm"] is not None]
@@ -367,7 +357,6 @@ def show_summary(results):
     print(f"  Largest nominal stress ranges: mode {governing['mode']}, "
           f"lower {governing['lower_stress_range_mpa']:.1f} MPa, "
           f"upper {governing['upper_stress_range_mpa']:.1f} MPa")
-
 
 def main():
     parser = argparse.ArgumentParser(
@@ -397,7 +386,7 @@ def main():
     if not 0.1 <= args.bandwidth <= 0.3:
         parser.error("--bandwidth must be between 0.1 and 0.3 for this method.")
 
-    output = args.output or Path(f"facade_vortex_{datetime.now():%Y%m%d_%H%M%S_%f}.csv")
+    output = args.output or Path(f"output/namefacade_vortex_{datetime.now():%Y%m%d_%H%M%S_%f}.csv")
     print("Approach 1 sensitivity. The row assumes in-line, uncoupled circular cylinders.")
     print("No fatigue or HAZ acceptance check. Winds and damping require project evidence.")
     rows = []
@@ -441,7 +430,6 @@ def main():
     except FileExistsError:
         parser.error(f"{output} already exists. Use another output filename.")
     print(f"\nCSV saved to {output}")
-
 
 if __name__ == "__main__":
     main()

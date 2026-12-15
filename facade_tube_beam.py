@@ -338,7 +338,7 @@ def main():
                         help="Vortex exposure. Row assumes in-line and uncoupled tubes")
     parser.add_argument("--regions", choices=("all", "dominant"), default="all",
                         help="Excite all modal regions or only the main antinode")
-    parser.add_argument("--output", type=Path, default=Path("Facade_Tube_Diagrams_Tension_Side.png"))
+    parser.add_argument("--output", type=Path, default=Path("output/Facade_Tube_Diagrams_Tension_Side.png"))
     parser.add_argument("--show", action="store_true", help="Also display the plot interactively")
     args = parser.parse_args()
     tube = Tube()

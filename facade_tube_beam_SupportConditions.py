@@ -335,6 +335,7 @@ def plot(beam, responses, titles, subtitles, qp, drag_description, output, show)
     fig.text(.075, .027, "Labels show shear and moment jumps at the gratings. The dashed vortex trace shows the opposite half-cycle.",
              fontsize=9, color="#425568")
     fig.subplots_adjust(left=.078, right=.978, top=.85, bottom=.17, wspace=.13, hspace=.28)
+    output = Path("output") / output.name
     output.parent.mkdir(parents=True, exist_ok=True)
     save_options = dict(dpi=170, bbox_inches="tight", pad_inches=.25,
                         facecolor=fig.get_facecolor())
