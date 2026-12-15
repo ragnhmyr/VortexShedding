@@ -1,0 +1,729 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Vortex-shedding cycle explorer</title>
+<style>
+:root{font-family:system-ui,sans-serif;color:#172d3c;background:#eff4f6;font-synthesis:none;accent-color:#136b75}
+*{box-sizing:border-box}
+body{margin:0}
+main{max-width:1250px;margin:auto;padding:clamp(16px,4vw,48px)}
+header{margin-bottom:24px}
+h1{font-size:clamp(1.9rem,5vw,3.2rem);letter-spacing:-.055em;line-height:1.08;margin:0 0 10px}
+h2{font-size:1.14rem;margin:0 0 8px}
+p{margin:0;line-height:1.55}
+.muted, small{color:#465e6d}
+.layout{display:grid;grid-template-columns:minmax(0,1.9fr) minmax(300px,1fr);gap:18px;align-items:start}
+section{background:white;border:1px solid #d6e2e6;border-radius:14px;padding:clamp(14px,2.3vw,24px)}
+.summary{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:16px 0 10px}
+.stat{background:#eef5f6;border-radius:8px;padding:10px;min-width:0}
+.stat span{display:block;font-size:.83rem;color:#465e6d}
+.stat strong{display:block;font-size:clamp(.95rem,1.8vw,1.25rem);margin-top:4px}
+canvas{display:block;width:100%;height:400px}
+.legend{display:flex;gap:15px;flex-wrap:wrap;font-size:.83rem;color:#465e6d;margin-top:4px}
+.legend span{display:inline-flex;gap:7px;align-items:center}
+.legend i{display:inline-block;width:16px;background:#e6ebef;height:11px}
+.legend .dotted{height:0;border-top:2px dotted #172d3c;background:none}
+.legend .point{border-radius:50%;width:9px;height:9px;background:#ffb453;border:1px solid #172d3c}
+.control{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:3px 8px;margin:12px 0}
+.control label{font-size:.9rem;font-weight:600}
+.control output{font-size:.87rem;font-variant-numeric:tabular-nums;color:#365564}
+input[type=range]{grid-column:1/-1;width:100%;margin:4px 0}
+select, button{font:inherit;color:inherit;background:#f5f8f9;border:1px solid #b7cbd1;border-radius:6px;padding:5px 8px;min-height:34px}
+button{cursor:pointer}
+.source{display:flex;gap:8px;align-items:center;justify-content:space-between;margin-top:13px;font-size:.9rem}
+.source label{font-weight:600}
+.supports{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:9px 0 14px}
+.supports label{display:grid;gap:6px;font-size:.87rem;font-weight:600}
+#sketch{display:block;width:100%;height:235px;background:#f5f8f9;border-radius:8px;margin:12px 0 8px}
+.response{margin-top:18px}.response-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;margin-top:14px}.diagram{border:1px solid #d6e2e6;border-radius:9px;padding:12px;min-width:0}.diagram h3{margin:0 0 4px;font-size:1rem}.diagram svg{width:100%;display:block}.diagram p{font-size:.85rem}.response details{margin-top:15px}.response summary{cursor:pointer;font-weight:650}.response table{border-collapse:collapse;font-variant-numeric:tabular-nums;margin-top:8px}.response th,.response td{padding:4px 12px 4px 0;text-align:right;border-bottom:1px solid #d6e2e6}.response th:first-child,.response td:first-child{text-align:left}.response-note{margin-top:8px}.strouhal-controls{margin-top:16px}
+#strouhal-box{margin-top:15px;padding:12px;background:#eef5f6;border-radius:8px;font-size:.91rem}
+#formula{font-variant-numeric:tabular-nums;margin-top:4px;overflow-wrap:anywhere}
+#flow{font-size:.9rem;min-height:44px}
+footer{margin-top:16px;font-size:.86rem;color:#465e6d}
+[hidden]{display:none!important}
+@media(max-width:850px){.layout{grid-template-columns:1fr}}
+@media(max-width:600px){.response-grid{grid-template-columns:1fr}}
+@media(max-width:480px){canvas{height:330px}.summary{grid-template-columns:1fr}.stat{display:flex;align-items:center;justify-content:space-between;gap:6px}.stat strong{margin:0}.source{flex-wrap:wrap}}
+</style>
+</head>
+<body>
+<main>
+<header>
+  <h1>Vortex-shedding cycle explorer</h1>
+  <p class="muted">PD 6688-1-4 · A.10 load cycles · In-line tube row · Bandwidth 0.30</p>
+</header>
+<div class="layout">
+<section aria-labelledby="cycles-heading">
+  <h2 id="cycles-heading">Load cycles by frequency and mean wind speed</h2>
+  <div class="summary" aria-live="polite">
+    <div class="stat"><span>Raw lifetime count</span><strong id="count"></strong><span id="minimum" hidden>Recommended minimum 10,000</span></div>
+    <div class="stat"><span>Lifetime average</span><strong id="per-second"></strong><span id="per-minute"></span></div>
+    <div class="stat"><span>While vibrating at resonance</span><strong id="res-second"></strong><span id="res-minute"></span></div>
+  </div>
+  <p id="flow" class="muted"></p>
+  <p id="equivalent" class="muted"></p>
+  <canvas id="chart" role="img" aria-label="Heatmap showing raw cycles as a function of natural frequency and characteristic mean wind speed. Current values are listed above."></canvas>
+  <div class="legend"><span><i class="point"></i> Selected case</span><span><i class="dotted"></i> Cycle contours</span><span><i></i> Screened by A.1</span></div>
+  <div class="control"><label for="wind">Characteristic mean wind speed</label><output id="wind-out" for="wind"></output><input id="wind" type="range" min="5" max="35" step=".1" value="11.2"></div>
+  <div class="control"><label for="life">Design life</label><output id="life-out" for="life"></output><input id="life" type="range" min="1" max="60" step="1" value="10"></div>
+  <div class="source"><label for="source">Frequency source</label><select id="source"><option value="beam">First beam mode</option><option value="manual">Manual frequency</option></select><button id="reset" type="button">Reset</button></div>
+  <div class="control" id="manual-control" hidden><label for="manual">Manual frequency</label><output id="manual-out" for="manual"></output><input id="manual" type="range" min=".1" max="50" step=".01" value="4.86"></div>
+</section>
+<section aria-labelledby="beam-heading">
+  <h2 id="beam-heading">Tube and grating supports</h2>
+  <p class="muted">Support positions measured from the lower free tip.</p>
+  <svg id="sketch" viewBox="0 0 372 235" role="img" aria-label="Vertical tube with dimensions for both overhangs and the central grating span"></svg>
+  <p id="lengths" class="muted"></p>
+  <div class="supports">
+    <label for="lower-type">Lower grating<select id="lower-type"><option value="pin">Pinned</option><option value="fixed">Fixed</option></select></label>
+    <label for="upper-type">Upper grating<select id="upper-type"><option value="pin">Pinned</option><option value="fixed">Fixed</option></select></label>
+  </div>
+  <div class="control"><label for="lower">Lower support position</label><output id="lower-out" for="lower"></output><input id="lower" type="range" min=".05" max="8.527" step=".001" value="3.114"></div>
+  <div class="control"><label for="upper">Upper support position</label><output id="upper-out" for="upper"></output><input id="upper" type="range" min=".45" max="8.927" step=".001" value="6.622"></div>
+  <div class="control"><label for="diameter">Tube outside diameter</label><output id="diameter-out" for="diameter"></output><input id="diameter" type="range" min="40" max="140" step="1" value="80"></div>
+  <div class="control"><label for="grating-span">Distance between gratings</label><output id="grating-span-out" for="grating-span"></output><input id="grating-span" type="range" min=".4" max="5.813" step=".001" value="3.508"></div>
+  <div class="control strouhal-controls"><label for="spacing">In-line tube spacing (centre to centre)</label><output id="spacing-out" for="spacing"></output><input id="spacing" type="range" min="80" max="2500" step="1" value="250"></div>
+  <div class="control"><label for="damping">Damping (logarithmic decrement)</label><output id="damping-out" for="damping"></output><input id="damping" type="range" min=".005" max=".1" step=".001" value=".012"></div>
+  <div id="strouhal-box">
+    <h2>Strouhal number</h2>
+    <p id="inline-spacing"></p>
+    <p id="spacing-ratio"></p>
+    <p id="formula"></p>
+    <p id="critical-formula"></p>
+  </div>
+</section>
+</div>
+<section class="response" aria-labelledby="response-heading">
+  <h2 id="response-heading">Peak beam response</h2>
+  <p class="muted">Approach 1 sensitivity case for the first mode of an uncoupled in-line row. All modal regions contribute to the correlation calculation. The diagrams show one peak of the alternating response.</p>
+  <p id="response-summary" class="response-note"></p>
+  <div id="response-figures" class="response-grid">
+    <div class="diagram"><h3>Peak displacement</h3><p class="muted">Cross-wind displacement [mm]</p><svg id="displacement-diagram" viewBox="0 0 460 205" role="img" aria-label="Peak displacement along the tube, with an exaggerated transverse scale"></svg></div>
+    <div class="diagram"><h3>Equivalent force and support reactions</h3><p class="muted">Distributed transverse inertia load [N/m]. Blue arrows show where the grating reactions act and their directions.</p><svg id="force-diagram" viewBox="0 0 460 205" role="img" aria-label="Signed equivalent distributed force and grating reactions along the tube"></svg><p id="reactions"></p></div>
+    <div class="diagram"><h3>Shear force</h3><p class="muted">Internal shear [kN]</p><svg id="shear-diagram" viewBox="0 0 460 205" role="img" aria-label="Signed shear diagram with jumps at the grating reactions"></svg></div>
+    <div class="diagram"><h3>Bending moment</h3><p class="muted">Internal bending moment [kN·m]</p><svg id="moment-diagram" viewBox="0 0 460 205" role="img" aria-label="Signed bending moment diagram including fixed-support couple jumps"></svg></div>
+  </div>
+  <details id="convergence">
+    <summary>Peak displacement calculation and convergence</summary>
+    <p class="muted">A.7 starts at the maximum permitted correlation factor (0.60). At each step, Table A.4 uses the local displacement to set the correlated length near each modal peak. A.8 combines those lengths into an updated correlation factor. The iteration stops when the amplitude changes by at most 0.000001 mm.</p>
+    <p id="response-factors"></p>
+    <table><thead><tr><th scope="col">Step</th><th scope="col">Trial [mm]</th><th scope="col">K<sub>w</sub></th><th scope="col">Updated [mm]</th></tr></thead><tbody id="iteration-rows"></tbody></table>
+  </details>
+</section>
+<footer>Model inputs held fixed are the 8.977 m total tube length, 2 mm wall and 0.30 bandwidth. Pins restrain cross-wind translation. Fixed supports also restrain rotation. The lifetime average divides the raw cycle count by the design life in seconds.</footer>
+</main>
+<script>
+"use strict";
+const model = {
+  length: 8.977, wall: .002, modulus: 70e9, density: 2700,
+  minSpan: .40, tip: .05, bandwidth: .30, secondsPerYear: 3.2e7, windFactor: .20,
+  screen: 1.25, cycleMinimum: 1e4
+};
+
+function rowStrouhal(diameter, spacing) {
+  const ratio = spacing / diameter;
+  return ratio <= 9 ? .10 + .085 * Math.log10(ratio) : .18;
+}
+
+function rawCycles(frequency, ratio, years) {
+  const r2 = ratio * ratio;
+  return 2 * model.secondsPerYear * years * frequency * model.bandwidth * r2 * Math.exp(-r2);
+}
+
+function firstMode(diameter, lower, upper, lowerFixed, upperFixed, meshSize = .12) {
+  const inner = diameter - 2 * model.wall;
+  const ei = model.modulus * Math.PI / 64 * (diameter ** 4 - inner ** 4);
+  const massPerM = model.density * Math.PI / 4 * (diameter ** 2 - inner ** 2);
+  const lengths = [lower, upper - lower, model.length - upper];
+  const subdivisions = lengths.map(length => Math.max(2, Math.round(length / meshSize)));
+  const elements = lengths.flatMap((length, index) =>
+    Array(subdivisions[index]).fill(length / subdivisions[index]));
+  const lowerDof = 2 * subdivisions[0];
+  const upperDof = 2 * (subdivisions[0] + subdivisions[1]);
+  const restrained = new Set([lowerDof, upperDof]);
+  if (lowerFixed) restrained.add(lowerDof + 1);
+  if (upperFixed) restrained.add(upperDof + 1);
+  let size = 0;
+  const free = Array.from({length: 2 * (elements.length + 1)}, (_, index) =>
+    restrained.has(index) ? -1 : size++);
+  // Symmetric matrices stored as the diagonal and three lower diagonals.
+  const stiffness = new Float64Array(4 * size);
+  const mass = new Float64Array(4 * size);
+  const elementMatrices = elements.map((h, index) => {
+    const h2 = h * h;
+    const k = [[12], [6*h,4*h2], [-12,-6*h,12], [6*h,2*h2,-6*h,4*h2]];
+    const m = [[156], [22*h,4*h2], [54,13*h,156], [-13*h,-3*h2,-22*h,4*h2]];
+    for (let i = 0; i < 4; i++) {
+      const row = free[2 * index + i];
+      if (row < 0) continue;
+      for (let j = 0; j <= i; j++) {
+        const column = free[2 * index + j];
+        if (column < 0) continue;
+        const offset = 4 * row + row - column;
+        stiffness[offset] += ei / h ** 3 * k[i][j];
+        mass[offset] += massPerM * h / 420 * m[i][j];
+      }
+    }
+    return {k, m};
+  });
+
+  // Factor K once, then apply inverse iteration to Kx = lambda Mx.
+  for (let i = 0; i < size; i++) {
+    for (let j = Math.max(0, i - 3); j <= i; j++) {
+      let value = stiffness[4 * i + i - j];
+      for (let k = Math.max(0, i - 3); k < j; k++) {
+        value -= stiffness[4 * i + i - k] * stiffness[4 * j + j - k];
+      }
+      stiffness[4 * i + i - j] = i === j ? Math.sqrt(value) : value / stiffness[4 * j];
+    }
+  }
+  function multiplyMass(x) {
+    const result = new Float64Array(size);
+    for (let i = 0; i < size; i++) {
+      result[i] += mass[4 * i] * x[i];
+      for (let d = 1; d <= Math.min(i, 3); d++) {
+        result[i] += mass[4 * i + d] * x[i - d];
+        result[i - d] += mass[4 * i + d] * x[i];
+      }
+    }
+    return result;
+  }
+  function solveK(x) {
+    for (let i = 0; i < size; i++) {
+      for (let d = 1; d <= Math.min(i, 3); d++) x[i] -= stiffness[4 * i + d] * x[i - d];
+      x[i] /= stiffness[4 * i];
+    }
+    for (let i = size - 1; i >= 0; i--) {
+      for (let d = 1; d <= Math.min(size - i - 1, 3); d++) x[i] -= stiffness[4 * (i + d) + d] * x[i + d];
+      x[i] /= stiffness[4 * i];
+    }
+    return x;
+  }
+  function iterate(seed) {
+    let x = Float64Array.from({length: size}, (_, i) => seed(i));
+    let previous = 0;
+    for (let iteration = 0; iteration < 160; iteration++) {
+      const next = solveK(multiplyMass(x));
+      const norm = Math.hypot(...next);
+      const inverse = Math.abs(next.reduce((sum, value, i) => sum + value * x[i], 0) /
+        x.reduce((sum, value) => sum + value * value, 0));
+      x = next.map(value => value / norm);
+      if (iteration >= 16 && Math.abs(inverse - previous) <= 1e-11 * inverse) return {inverse, vector: x};
+      previous = inverse;
+    }
+    return {inverse: previous, vector: x};
+  }
+  // Use two seeds to excite both symmetric and antisymmetric shapes.
+  const first = iterate(i => i % 2 ? .07 : 1);
+  const second = iterate(i => Math.sin(2 * Math.PI * (i + .3) / size));
+  const {inverse, vector} = first.inverse >= second.inverse ? first : second;
+  return {
+    frequency: 1 / (2 * Math.PI * Math.sqrt(inverse)), ei, massPerM, elements, elementMatrices,
+    dofs: free.map(index => index < 0 ? 0 : vector[index]), supportDofs: [lowerDof, upperDof]
+  };
+}
+
+// Cubic Hermite mode shape on each element, expressed in its local coordinate t.
+function modeShape(mode) {
+  let x = 0;
+  const pieces = mode.elements.map((h, index) => {
+    const [a, slopeA, b, slopeB] = mode.dofs.slice(2 * index, 2 * index + 4);
+    const c = [a, h * slopeA, 3 * (b - a) - h * (2 * slopeA + slopeB),
+      2 * (a - b) + h * (slopeA + slopeB)];
+    const critical = quadraticRoots(3 * c[3], 2 * c[2], c[1]).filter(t => t > 0 && t < 1);
+    const piece = {x, h, c, critical};
+    x += h;
+    return piece;
+  });
+  const extrema = pieces.flatMap(({x, h, c, critical}) =>
+    [0, ...critical, 1].map(t => ({x: x + h * t, y: polynomial(c, t)})));
+  const peak = extrema.reduce((best, next) => Math.abs(next.y) > Math.abs(best.y) ? next : best);
+  const divisor = peak.y;
+  for (const piece of pieces) piece.c = piece.c.map(value => value / divisor);
+  for (const point of extrema) point.y /= divisor;
+  const zeros = [0, model.length];
+  // Between stationary points the cubic is monotonic, so every crossing can be bracketed.
+  for (const {x, h, c, critical} of pieces) {
+    const partitions = [0, ...critical, 1].sort((a, b) => a - b);
+    for (let i = 0; i < partitions.length - 1; i++) {
+      let a = partitions[i], b = partitions[i + 1];
+      let fa = polynomial(c, a);
+      const fb = polynomial(c, b);
+      if (Math.abs(fa) < 1e-12) zeros.push(x + h * a);
+      if (fa * fb >= 0) continue;
+      for (let step = 0; step < 42; step++) {
+        const middle = (a + b) / 2;
+        const fm = polynomial(c, middle);
+        if (fa * fm > 0) { a = middle; fa = fm; }
+        else b = middle;
+      }
+      zeros.push(x + h * (a + b) / 2);
+    }
+  }
+  zeros.push(...mode.supportDofs.map(dof => pieces[dof / 2].x));
+  zeros.sort((a, b) => a - b);
+  const bounds = zeros.filter((value, i) => i === 0 || value - zeros[i - 1] > 1e-7);
+  function integral(lo, hi) {
+    return pieces.reduce((total, {x, h, c}) => {
+      if (hi <= x || lo >= x + h) return total;
+      return total + h * (primitive(c, Math.min(1, (hi - x) / h)) -
+        primitive(c, Math.max(0, (lo - x) / h)));
+    }, 0);
+  }
+  const lobes = bounds.slice(1).flatMap((hi, i) => {
+    const lo = bounds[i];
+    const local = extrema.filter(point => point.x >= lo - 1e-8 && point.x <= hi + 1e-8)
+      .reduce((best, next) => Math.abs(next.y) > Math.abs(best.y) ? next : best, {y: 0});
+    return Math.abs(local.y) > 1e-8 ? [{lo, hi, peak: local.x, ordinate: Math.abs(local.y)}] : [];
+  });
+  const absoluteIntegral = lobes.reduce((sum, {lo, hi}) => sum + Math.abs(integral(lo, hi)), 0);
+  const squaredIntegral = pieces.reduce((sum, {h, c}) => {
+    let value = 0;
+    for (let i = 0; i < c.length; i++) {
+      for (let j = 0; j < c.length; j++) value += c[i] * c[j] / (i + j + 1);
+    }
+    return sum + h * value;
+  }, 0);
+  return {pieces, divisor, peakX: peak.x, lobes, integral, absoluteIntegral,
+    k: absoluteIntegral / (4 * Math.PI * squaredIntegral)};
+}
+
+function polynomial(c, t) {
+  return c.reduceRight((value, coefficient) => value * t + coefficient, 0);
+}
+
+function primitive(c, t) {
+  return t * polynomial(c.map((value, i) => value / (i + 1)), t);
+}
+
+function quadraticRoots(a, b, c) {
+  if (Math.abs(a) < 1e-14) return Math.abs(b) < 1e-14 ? [] : [-c / b];
+  const discriminant = b * b - 4 * a * c;
+  if (discriminant < 0) return [];
+  const q = -.5 * (b + (b < 0 ? -1 : 1) * Math.sqrt(discriminant));
+  return q === 0 ? [-b / (2 * a)] : [q / a, c / q];
+}
+
+function responseAmplitude(mode, shape, diameter, spacingRatio, st, critical, wind, damping) {
+  const reynolds = diameter * critical / 15e-6;
+  if (critical >= model.screen * wind) return {reason: "Table A.3 gives zero lateral excitation at this wind speed."};
+  if (reynolds < 1e4 || reynolds > 3e7) {
+    return {reason: "The Reynolds number (" + reynolds.toFixed(0) + ") lies outside the Figure A.5 curve used here."};
+  }
+  const coefficients = [[1e4,.7],[3e5,.7],[5e5,.2],[5e6,.2],[1e7,.3],[3e7,.3]];
+  const index = coefficients.findIndex(([re], i) => i > 0 && reynolds <= re);
+  const [a, ca] = coefficients[index - 1], [b, cb] = coefficients[index];
+  const basic = ca + (cb - ca) * Math.log(reynolds / a) / Math.log(b / a);
+  const rowFactor = Math.max(1, Math.min(1.5, 2.5 - .1 * spacingRatio));
+  const windFactor = critical / wind <= .83 ? 1 : 3 - 2.4 * critical / wind;
+  const clat = basic * rowFactor * windFactor;
+  const scruton = 2 * damping * mode.massPerM / (1.226 * diameter ** 2);
+  const scale = diameter * shape.k * clat / (st ** 2 * scruton);
+  const steps = [];
+  let amp = .6 * scale;
+  for (let i = 1; i <= 2000; i++) {
+    let correlated = 0;
+    for (const {lo, hi, peak, ordinate} of shape.lobes) {
+      const length = Math.min(hi - lo, diameter * Math.max(6, Math.min(12, 4.8 + 12 * amp * ordinate / diameter)));
+      const start = Math.max(lo, Math.min(hi - length, peak - length / 2));
+      correlated += Math.abs(shape.integral(start, start + length));
+    }
+    const kw = Math.min(.6, correlated / shape.absoluteIntegral);
+    const next = scale * kw;
+    steps.push({step: i, amp, kw, next});
+    if (Math.abs(next - amp) <= 1e-9) return {amp: next, steps, kw, clat, scruton, rowFactor, scale};
+    amp = next;
+  }
+  return {reason: "The A.7 amplitude iteration did not converge."};
+}
+
+function beamDiagrams(mode, shape, amplitude) {
+  const omega2 = (2 * Math.PI * mode.frequency) ** 2;
+  const qScale = mode.massPerM * omega2 * amplitude;
+  const vector = mode.dofs.map(value => value * amplitude / shape.divisor);
+  const reactions = mode.supportDofs.map(dof => [0, 1].map(offset => {
+    const target = dof + offset;
+    // The constrained DOF residual is K u − ω² M u.
+    let reaction = 0;
+    for (const element of [dof / 2 - 1, dof / 2]) {
+      const {k, m} = mode.elementMatrices[element];
+      const local = target - 2 * element;
+      const h = mode.elements[element];
+      for (let column = 0; column < 4; column++) {
+        const row = Math.max(local, column), index = Math.min(local, column);
+        reaction += vector[2 * element + column] *
+          (mode.ei / h ** 3 * k[row][index] - omega2 * mode.massPerM * h / 420 * m[row][index]);
+      }
+    }
+    return reaction;
+  }));
+  const samples = [];
+  let shear = 0, moment = 0;
+  shape.pieces.forEach(({x, h, c, critical}, i) => {
+    const supportIndex = mode.supportDofs.indexOf(2 * i);
+    if (supportIndex >= 0) {
+      shear += reactions[supportIndex][0];
+      moment -= reactions[supportIndex][1];
+    }
+    const pointAt = t => {
+      const integrated = primitive(c, t);
+      const doubleIntegrated = t * primitive(c.map((value, j) => value / (j + 2)), t);
+      return {
+        x: x + h * t, displacement: 1000 * amplitude * polynomial(c, t),
+        load: qScale * polynomial(c, t), shear: (shear + qScale * h * integrated) / 1000,
+        moment: (moment + shear * h * t + qScale * h ** 2 * doubleIntegrated) / 1000
+      };
+    };
+    const divisions = [0, .2, .4, .6, .8, ...critical, 1].sort((a, b) => a - b);
+    samples.push(...divisions.map(pointAt));
+    const end = pointAt(1);
+    shear = end.shear * 1000;
+    moment = end.moment * 1000;
+  });
+  return {samples, reactions};
+}
+
+const get = id => document.getElementById(id);
+const controls = ["wind", "life", "diameter", "lower", "upper", "grating-span", "spacing", "damping", "manual", "source", "lower-type", "upper-type"];
+const defaults = Object.fromEntries(controls.map(id => [id, get(id).value]));
+const number = id => Number(get(id).value);
+const fixed = id => get(id + "-type").value === "fixed";
+const put = (id, value) => { get(id).textContent = value; };
+const canvas = get("chart");
+const ctx = canvas.getContext("2d");
+const background = document.createElement("canvas");
+const superscript = n => String(n).replace(/[0-9-]/g, s => "⁰¹²³⁴⁵⁶⁷⁸⁹⁻"["0123456789-".indexOf(s)]);
+function scientific(value) {
+  const [base, power] = value.toExponential(2).split("e");
+  return base + " × 10" + superscript(Number(power));
+}
+function rate(value) {
+  if (value > 0 && value < .001) return scientific(value);
+  return String(Number(value.toPrecision(3)));
+}
+
+function drawBeam(lower, upper) {
+  const positions = [lower, upper];
+  const y = distance => 210 - 185 * distance / model.length;
+  const labels = positions.map((position, index) => {
+    const name = index === 0 ? "lower" : "upper";
+    const level = y(position);
+    const labelY = y((lower + upper) / 2) + (index === 0 ? 11 : -11);
+    const displayY = upper - lower < 1.1 ? labelY : level;
+    const symbol = fixed(name)
+      ? '<path d="M78 -9v18 M78 -8l-8 6 M78 -1l-8 6 M78 6l-5 4" stroke="#172d3c" stroke-width="1.5"/><path d="M78 0h20" stroke="#172d3c" stroke-width="2"/><rect x="93" y="-5" width="10" height="10" fill="#172d3c"/>'
+      : '<path d="M97 0l-16 -9v18Z" fill="white" stroke="#172d3c" stroke-width="1.5"/><path d="M79 -11v22" stroke="#172d3c"/>';
+    return '<g transform="translate(0,' + level + ')"><path d="M41 0h28" stroke="#7996a4" stroke-dasharray="4 4"/>' +
+      symbol + '</g><path d="M106 ' + level + 'L122 ' + displayY + '" stroke="#7996a4"/>' +
+      '<text x="128" y="' + (displayY + 4) + '" fill="#172d3c">' + position.toFixed(3) + ' m · ' +
+      (fixed(name) ? "Fixed" : "Pinned") + '</text>';
+  });
+  const dimensions = [0, lower, upper, model.length].map(y);
+  const dimensionLabels = ["Lower overhang", "Between gratings", "Upper overhang"];
+  const dimensionLines = dimensions.slice(1).map((end, i) => {
+    const start = dimensions[i];
+    const length = (start - end) * model.length / 185;
+    const middle = (start + end) / 2;
+    const labelY = [187, 117, 47][i];
+    return '<path d="M247 ' + start + 'H258 M247 ' + end + 'H258 M253 ' + start + 'V' + end +
+      ' M253 ' + middle + 'L266 ' + labelY + '" stroke="#718994" fill="none"/>' +
+      '<text x="270" y="' + (labelY - 3) + '" fill="#365564" font-size="11">' + dimensionLabels[i] +
+      '</text><text x="270" y="' + (labelY + 12) + '" fill="#172d3c">' + length.toFixed(3) + ' m</text>';
+  });
+  get("sketch").innerHTML = '<path d="M97 25v185" stroke="#136b75" stroke-width="5" stroke-linecap="round"/>' +
+    '<g fill="#465e6d" font-size="12"><text x="23" y="29">Free tip</text><text x="23" y="214">Free tip</text></g>' +
+    '<g font-size="13">' + labels.join("") + dimensionLines.join("") + '</g>';
+}
+
+function plotDiagram(id, key, samples, lower, upper, peakX, reactions) {
+  const limit = Math.max(1e-9, ...samples.map(point => Math.abs(point[key]))) * 1.13;
+  const x = distance => 57 + 384 * distance / model.length;
+  const y = value => 89 - 67 * value / limit;
+  const line = samples.map(point => x(point.x).toFixed(2) + "," + y(point[key]).toFixed(2)).join(" ");
+  const zero = y(0);
+  const ticks = [-limit / 1.13, 0, limit / 1.13].map(value =>
+    '<path d="M57 ' + y(value) + 'H441" stroke="#d6e2e6"/>' +
+    '<text x="51" y="' + (y(value) + 4) + '" text-anchor="end">' + rate(value) + '</text>').join("");
+  const labels = [lower, upper].map((support, index) =>
+    '<path d="M' + x(support) + ' 16V163" stroke="#718994" stroke-dasharray="4 4"/>' +
+    '<text x="' + x(support) + '" y="' + (index === 0 ? 176 : 187) +
+    '" text-anchor="middle">' + (index === 0 ? "Lower grate" : "Upper grate") + '</text>').join("");
+  const colour = key === "load" ? "#a33238" : "#136b75";
+  let markers = "";
+  if (key === "load") {
+    for (let i = 1; i < 18; i++) {
+      const station = i * model.length / 18;
+      const point = samples.reduce((near, next) => Math.abs(next.x - station) < Math.abs(near.x - station) ? next : near);
+      if (Math.abs(point.load) < .035 * limit) continue;
+      const px = x(point.x), py = y(point.load), head = Math.sign(zero - py) * 5;
+      markers += '<path d="M' + px + ' ' + zero + 'V' + py + 'm-3 ' + head + 'l3 ' +
+        -head + ' 3 ' + head + '" fill="none" stroke="' + colour + '"/>';
+    }
+    for (const [index, position] of [lower, upper].entries()) {
+      const force = reactions[index][0];
+      if (Math.abs(force) < .001) continue;
+      const px = x(position), tip = zero - Math.sign(force) * 32, head = Math.sign(force) * 7;
+      markers += '<path d="M' + px + ' ' + zero + 'V' + tip + 'm-4 ' + head + 'l4 ' +
+        -head + ' 4 ' + head + '" fill="none" stroke="#18589a" stroke-width="2.5"/>';
+    }
+  }
+  if (key === "displacement") {
+    markers = '<circle cx="' + x(peakX) + '" cy="' + y(limit / 1.13) + '" r="4" fill="#ae552c"/>';
+  }
+  get(id).innerHTML = '<g font-family="system-ui,sans-serif" font-size="10" fill="#465e6d">' +
+    ticks + labels + '<polyline points="' + line + '" fill="none" stroke="' + colour +
+    '" stroke-width="2"/>' + markers +
+    '<text x="57" y="199">Lower tip</text><text x="441" y="199" text-anchor="end">Upper tip</text></g>';
+}
+
+function updateResponse(mode, shape, settings) {
+  const {manual, screened, diameter, spacingRatio, st, critical, wind, damping, lower, upper} = settings;
+  let result;
+  if (manual) result = {reason: "Select First beam mode to show the diagrams. A manual frequency updates the cycle plot only."};
+  else if (screened) result = {reason: "Screened by A.1. No peak response is calculated."};
+  else result = responseAmplitude(mode, shape, diameter, spacingRatio, st, critical, wind, damping);
+  get("response-figures").hidden = Boolean(result.reason);
+  get("convergence").hidden = Boolean(result.reason);
+  if (result.reason) {
+    put("response-summary", result.reason);
+    return;
+  }
+  const diagram = beamDiagrams(mode, shape, result.amp);
+  put("response-summary", "Peak displacement " + (1000 * result.amp).toFixed(1) +
+    " mm at " + shape.peakX.toFixed(3) + " m from the lower tip.");
+  for (const [id, key] of [["displacement","displacement"],["force","load"],["shear","shear"],["moment","moment"]]) {
+    plotDiagram(id + "-diagram", key, diagram.samples, lower, upper, shape.peakX, diagram.reactions);
+  }
+  get("reactions").innerHTML = diagram.reactions.map(([force, couple], i) => {
+    const moment = fixed(i === 0 ? "lower" : "upper") ? couple / 1000 : 0;
+    return (i === 0 ? "Lower" : "Upper") + " support: " + (force / 1000).toFixed(3) +
+      " kN, " + moment.toFixed(3) + " kN·m";
+  }).join("<br>") + "<br>Reactions are shown on the tube. Loads on the gratings reverse these signs.";
+  put("response-factors", "K = " + shape.k.toFixed(3) + " · Scruton number " + result.scruton.toFixed(2) +
+    " · Row multiplier " + result.rowFactor.toFixed(3) + " · cₗₐₜ = " + result.clat.toFixed(3) +
+    " · A.7 amplitude per unit correlation factor " + (result.scale * 1000).toFixed(1) + " mm");
+  const rows = result.steps.length <= 8 ? result.steps : [
+    ...result.steps.slice(0, 6), null, ...result.steps.slice(-2)
+  ];
+  get("iteration-rows").innerHTML = rows.map(row => row ?
+    "<tr><td>" + row.step + "</td><td>" + (row.amp * 1000).toFixed(6) + "</td><td>" +
+    row.kw.toFixed(6) + "</td><td>" + (row.next * 1000).toFixed(6) + "</td></tr>" :
+    '<tr><td colspan="4">…</td></tr>').join("");
+}
+
+const palette = [[255,243,233],[252,179,157],[231,85,70],[150,14,37]];
+function colour(value) {
+  const normalized = Math.max(0, Math.min(1, (Math.log10(value) - 4) / 6)) * 3;
+  const i = Math.min(2, Math.floor(normalized));
+  return palette[i].map((channel, c) => Math.round(channel + (normalized - i) * (palette[i + 1][c] - channel)));
+}
+let chartKey = "";
+function drawChart(frequency, wind, diameter, st, years, screened) {
+  const width = canvas.clientWidth;
+  const height = canvas.clientHeight;
+  if (!width || !height) return;
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  const plot = {x: 46, y: 15, w: width - 105, h: height - 63};
+  const max = frequency > 35 ? Math.ceil(frequency / 5) * 5 + 5 : 35;
+  const min = frequency < 1 ? 0 : 1;
+  const x = f => plot.x + plot.w * (f - min) / (max - min);
+  const y = v => plot.y + plot.h * (35 - v) / 30;
+  const key = [width, height, dpr, min, max, diameter, st, years].join(",");
+  if (key !== chartKey) {
+    chartKey = key;
+    for (const layer of [canvas, background]) {
+      layer.width = Math.round(width * dpr);
+      layer.height = Math.round(height * dpr);
+    }
+    const draw = background.getContext("2d");
+    draw.scale(dpr, dpr);
+    const map = document.createElement("canvas");
+    map.width = 260;
+    map.height = 220;
+    const mapCtx = map.getContext("2d");
+    const pixels = mapCtx.createImageData(map.width, map.height);
+    for (let row = 0; row < map.height; row++) {
+      const v = 35 - 30 * (row + .5) / map.height;
+      for (let col = 0; col < map.width; col++) {
+        const f = min + (max - min) * (col + .5) / map.width;
+        const critical = diameter * f / st;
+        const rgb = critical > model.screen * v ? [230,235,239] :
+          colour(rawCycles(f, critical / (model.windFactor * v), years));
+        pixels.data.set([...rgb, 255], 4 * (row * map.width + col));
+      }
+    }
+    mapCtx.putImageData(pixels, 0, 0);
+    draw.drawImage(map, plot.x, plot.y, plot.w, plot.h);
+
+    draw.font = "11px system-ui";
+    const labels = [];
+    draw.save();
+    draw.beginPath();
+    draw.rect(plot.x, plot.y, plot.w, plot.h);
+    draw.clip();
+    for (let power = 4; power <= 10; power++) {
+      const level = 10 ** power;
+      const points = [];
+      draw.beginPath();
+      let inside = false;
+      // At a given ratio, A.10 is linear in frequency. Trace each contour in ratio space.
+      for (let r = .001; r <= model.screen / model.windFactor; r += .002) {
+        const f = level / rawCycles(1, r, years);
+        const v = diameter * f / (st * model.windFactor * r);
+        if (f < min || f > max || v < 5 || v > 35) {
+          inside = false;
+          continue;
+        }
+        const px = x(f), py = y(v);
+        if (inside) draw.lineTo(px, py);
+        else draw.moveTo(px, py);
+        points.push([px, py]);
+        inside = true;
+      }
+      draw.setLineDash([1.5, 3]);
+      draw.strokeStyle = "#263840";
+      draw.lineWidth = 1.1;
+      draw.stroke();
+      const targetY = plot.y + plot.h * (.18 + .105 * (power - 4));
+      const candidates = points.filter(([px, py]) => px > plot.x + 15 && px < plot.x + plot.w - 13 &&
+        py > plot.y + 8 && py < plot.y + plot.h - 7 &&
+        labels.every(([lx, ly]) => Math.abs(lx - px) > 31 || Math.abs(ly - py) > 15));
+      candidates.sort((a, b) => Math.abs(a[1] - targetY) - Math.abs(b[1] - targetY));
+      if (candidates.length) {
+        const [px, py] = candidates[0];
+        labels.push([px, py]);
+        draw.fillStyle = "#ffffffed";
+        draw.fillRect(px - 12, py - 8, 25, 15);
+        draw.fillStyle = "#172d3c";
+        draw.fillText("10" + superscript(power), px - 8, py + 4);
+      }
+    }
+    draw.restore();
+    draw.strokeStyle = "#a5b7c0";
+    draw.lineWidth = 1;
+    draw.strokeRect(plot.x, plot.y, plot.w, plot.h);
+    draw.fillStyle = "#365564";
+    draw.textAlign = "center";
+    const tickStep = max > 50 ? Math.ceil(max / 35) * 5 : (width < 375 ? 10 : 5);
+    for (let f = 0; f <= max; f += tickStep) {
+      if (f >= min) draw.fillText(f, x(f), height - 32);
+    }
+    draw.fillText("Natural frequency [Hz]", plot.x + plot.w / 2, height - 9);
+    draw.textAlign = "right";
+    for (let v = 5; v <= 35; v += 5) draw.fillText(v, plot.x - 6, y(v) + 4);
+    draw.save();
+    draw.translate(12, plot.y + plot.h / 2);
+    draw.rotate(-Math.PI / 2);
+    draw.textAlign = "center";
+    draw.fillText("Characteristic mean wind [m/s]", 0, 0);
+    draw.restore();
+    const barX = plot.x + plot.w + 8;
+    for (let i = 0; i < plot.h; i++) {
+      draw.fillStyle = "rgb(" + colour(10 ** (10 - 6 * i / plot.h)).join(",") + ")";
+      draw.fillRect(barX, plot.y + i, 8, 1.2);
+    }
+    draw.fillStyle = "#365564";
+    draw.textAlign = "left";
+    for (let p = 4; p <= 10; p++) {
+      draw.fillText((p === 4 ? "≤ " : "") + "10" + superscript(p), barX + 11,
+        plot.y + plot.h * (10 - p) / 6 + 4);
+    }
+  }
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.drawImage(background, 0, 0);
+  ctx.scale(dpr, dpr);
+  ctx.beginPath();
+  ctx.arc(x(frequency), y(wind), 5, 0, Math.PI * 2);
+  ctx.fillStyle = screened ? "white" : "#ffb453";
+  ctx.strokeStyle = "#172d3c";
+  ctx.lineWidth = 1.5;
+  ctx.fill();
+  ctx.stroke();
+}
+
+let geometryKey = "", responseKey = "", beamMode, shape;
+function update(changed) {
+  let lower = number("lower"), upper = number("upper");
+  const spanControl = get("grating-span");
+  spanControl.max = (model.length - model.tip - lower).toFixed(3);
+  if (changed === "grating-span") upper = lower + number("grating-span");
+  if (upper - lower < model.minSpan - 1e-9) {
+    if (changed === "lower") lower = upper - model.minSpan;
+    else upper = lower + model.minSpan;
+  }
+  get("lower").value = lower.toFixed(3);
+  get("upper").value = upper.toFixed(3);
+  spanControl.max = (model.length - model.tip - lower).toFixed(3);
+  spanControl.value = (upper - lower).toFixed(3);
+  const diameterMM = number("diameter"), diameter = diameterMM / 1000;
+  const spacingControl = get("spacing");
+  spacingControl.min = diameterMM;
+  const spacingMM = Math.max(diameterMM, number("spacing")), spacing = spacingMM / 1000;
+  spacingControl.value = spacingMM;
+  const damping = number("damping");
+  const wind = number("wind"), years = number("life");
+  const newGeometry = [diameter, lower, upper, fixed("lower"), fixed("upper")].join(",");
+  if (newGeometry !== geometryKey) {
+    geometryKey = newGeometry;
+    beamMode = firstMode(diameter, lower, upper, fixed("lower"), fixed("upper"));
+    shape = modeShape(beamMode);
+    drawBeam(lower, upper);
+  }
+  const manual = get("source").value === "manual";
+  get("manual-control").hidden = !manual;
+  const frequency = manual ? number("manual") : beamMode.frequency;
+  const st = rowStrouhal(diameter, spacing);
+  const spacingRatio = spacing / diameter;
+  const critical = frequency * diameter / st;
+  const v0 = model.windFactor * wind;
+  const screened = critical > model.screen * wind;
+  const count = rawCycles(frequency, critical / v0, years);
+  const average = count / (years * model.secondsPerYear);
+  put("count", screened ? "Screened by A.1" : scientific(count));
+  get("minimum").hidden = screened || count >= model.cycleMinimum;
+  put("per-second", screened ? "—" : rate(average) + " cycles/s");
+  put("per-minute", screened ? "" : rate(average * 60) + " cycles/min");
+  put("res-second", frequency.toFixed(2) + " cycles/s");
+  put("res-minute", (frequency * 60).toFixed(0) + " cycles/min");
+  put("flow", "Frequency " + frequency.toFixed(2) + " Hz · Critical wind " + critical.toFixed(2) +
+    " m/s · v₀ " + v0.toFixed(2) + " m/s · vcrit/v₀ " + (critical / v0).toFixed(2));
+  put("equivalent", screened ? "" : "A.10 equivalent time at the resonant cycle rate: " +
+    (average / frequency * 100).toFixed(1) + "% of the design life. This is a cycle-count conversion, not a measured duration.");
+  put("wind-out", wind.toFixed(1) + " m/s");
+  put("life-out", years + " years");
+  put("diameter-out", diameterMM + " mm");
+  put("lower-out", lower.toFixed(3) + " m");
+  put("upper-out", upper.toFixed(3) + " m");
+  put("grating-span-out", (upper - lower).toFixed(3) + " m");
+  put("spacing-out", spacingMM + " mm");
+  put("damping-out", damping.toFixed(3));
+  put("manual-out", number("manual").toFixed(2) + " Hz");
+  put("lengths", "Lower overhang " + lower.toFixed(3) + " m · Between gratings " +
+    (upper - lower).toFixed(3) + " m · Upper overhang " + (model.length - upper).toFixed(3) + " m");
+  put("inline-spacing", "In-line spacing s = " + spacingMM + " mm");
+  put("spacing-ratio", "s/D = " + spacingMM + "/" + diameterMM + " = " + spacingRatio.toFixed(3));
+  put("formula", spacingRatio <= 9 ? "St = 0.10 + 0.085 × log₁₀(" + spacingRatio.toFixed(3) +
+    ") = " + st.toFixed(4) : "St = 0.18 for s/D > 9");
+  put("critical-formula", "vcrit = f × D / St = " + critical.toFixed(2) + " m/s");
+  const nextResponseKey = [geometryKey, manual, critical, spacingRatio, wind, damping].join(",");
+  if (nextResponseKey !== responseKey) {
+    responseKey = nextResponseKey;
+    updateResponse(beamMode, shape, {manual, screened, diameter, spacingRatio, st,
+      critical, wind, damping, lower, upper});
+  }
+  drawChart(frequency, wind, diameter, st, years, screened);
+}
+
+for (const id of controls) get(id).addEventListener("input", () => update(id));
+get("reset").addEventListener("click", () => {
+  get("spacing").min = defaults.diameter;
+  for (const id of controls) get(id).value = defaults[id];
+  update();
+});
+new ResizeObserver(() => update()).observe(canvas);
+update();
+</script>
+</body>
+</html>

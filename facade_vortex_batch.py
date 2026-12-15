@@ -2,6 +2,7 @@
 
 Requires Python 3.10+. Install: python -m pip install numpy scipy
 Run:     python facade_vortex_batch.py --tube-csv facade_tubes_sample.csv --damping 0.012
+Run:     python facade_vortex_batch.py --tube-csv tubes.csv --damping 0.012
 Help:    python facade_vortex_batch.py --help
 
 Export the tube table as a CSV with the sample headers and lengths in mm.
@@ -40,7 +41,6 @@ from pathlib import Path
 import numpy as np
 from scipy.interpolate import CubicHermiteSpline
 from scipy.linalg import eigh
-
 
 @dataclass(frozen=True)
 class Tube:
@@ -197,7 +197,6 @@ class TubeCase:
     inline_spacing_m: float | None = 0.250  # Centre spacing along the wind [m]
     reference_f1_hz: float | None = None    # First frequency for comparison [Hz]
 
-
 # Add a separate entry for each actual tube. Spacing is in the wind direction.
 # Use None when the in-line row geometry has not been established for a tube.
 TUBE_CASES = {
@@ -207,7 +206,6 @@ TUBE_CASES = {
     # "Tube B": TubeCase(Tube(lower_overhang=..., grating_spacing=...,
     #                         upper_overhang=...), "pinned-fixed", None),
 }
-
 
 def load_tube_cases(path, mixed_order, inline_spacing_mm):
     """Read one row per tube and generate its three support cases."""
@@ -268,7 +266,6 @@ def load_tube_cases(path, mixed_order, inline_spacing_mm):
         raise ValueError(f"{path}: no tube rows.")
     return cases
 
-
 @dataclass(frozen=True)
 class Mode:
     frequency: float          # Bending frequency [Hz]
@@ -279,7 +276,6 @@ class Mode:
     # Each region is bounded by modal nodes or a free tip. Its peak shape
     # ordinate is relative to the peak over the whole tube.
     regions: tuple[tuple[float, float, float, float], ...]
-
 
 def modal_properties(beam, frequency, displacement):
     # Split the mode into regions bounded by zero displacement or free tips.
@@ -309,7 +305,6 @@ def modal_properties(beam, frequency, displacement):
                 absolute_integral / (4 * np.pi * squared_integral),
                 absolute_integral, tuple(regions))
 
-
 def correlation_factor(beam, mode, amplitude, excitation):
     """Return dimensionless Kw (A.8) using the local antinode amplitudes [m]."""
     phi = beam.shape(mode.displacement)
@@ -327,7 +322,6 @@ def correlation_factor(beam, mode, amplitude, excitation):
         integral += abs(phi.integrate(start, start + length))
     return min(0.6, integral / mode.absolute_integral)
 
-
 def vortex_cycles(frequency, vcrit, v0, life, bandwidth):
     """A.10 with the Note 1 recommended floor shown separately."""
     # Frequency [Hz], wind speeds [m/s], life [years], bandwidth dimensionless.
@@ -337,7 +331,6 @@ def vortex_cycles(frequency, vcrit, v0, life, bandwidth):
     raw = 2 * (3.2e7 * life) * frequency * bandwidth * ratio_squared * exp(-ratio_squared)
     return raw, max(10_000.0, raw)
 
-
 def coefficients(diameter, spacing, arrangement):
     # Diameter and in-line spacing [m]. Strouhal number and force multiplier
     # are dimensionless. The row correction is for in-line, uncoupled tubes.
@@ -346,7 +339,6 @@ def coefficients(diameter, spacing, arrangement):
     ratio = spacing / diameter
     strouhal = 0.1 + 0.085 * log10(ratio) if ratio <= 9 else 0.18
     return strouhal, float(np.clip(2.5 - 0.1 * ratio, 1.0, 1.5))
-
 
 def solve_case(beam, mode, number, tube_case, name, vm, damping, arrangement, args):
     tube = beam.tube
@@ -446,13 +438,11 @@ def solve_case(beam, mode, number, tube_case, name, vm, damping, arrangement, ar
     ))
     return result
 
-
 def positive(value):
     number = float(value)
     if not isfinite(number) or number <= 0:
         raise argparse.ArgumentTypeError("Enter a finite value greater than zero.")
     return number
-
 
 def show_summary(results):
     active = [r for r in results if r["peak_mm"] is not None]
@@ -472,7 +462,6 @@ def show_summary(results):
     print(f"  Largest nominal stress ranges: mode {governing['mode']}, "
           f"lower {governing['lower_stress_range_mpa']:.1f} MPa, "
           f"upper {governing['upper_stress_range_mpa']:.1f} MPa")
-
 
 def main():
     parser = argparse.ArgumentParser(
@@ -561,7 +550,6 @@ def main():
     except FileExistsError:
         parser.error(f"{output} already exists. Use another output filename.")
     print(f"\nCSV saved to {output}")
-
 
 if __name__ == "__main__":
     main()
