@@ -30,6 +30,10 @@ canvas{display:block;width:100%;height:400px}
 .control label{font-size:.9rem;font-weight:600}
 .control output{font-size:.87rem;font-variant-numeric:tabular-nums;color:#365564}
 input[type=range]{grid-column:1/-1;width:100%;margin:4px 0}
+input[type=number]{font:inherit;color:inherit;max-width:8rem;border:1px solid #b7cbd1;border-radius:6px;padding:5px 8px}
+.arrangement{margin:12px 0;padding:0;border:0}
+.arrangement legend{font-size:.9rem;font-weight:600;margin-bottom:5px}
+.arrangement label{display:inline-flex;align-items:center;gap:5px;margin:4px 10px 4px 0}
 select, button{font:inherit;color:inherit;background:#f5f8f9;border:1px solid #b7cbd1;border-radius:6px;padding:5px 8px;min-height:34px}
 button{cursor:pointer}
 .source{display:flex;gap:8px;align-items:center;justify-content:space-between;margin-top:13px;font-size:.9rem}
@@ -52,7 +56,7 @@ footer{margin-top:16px;font-size:.86rem;color:#465e6d}
 <main>
 <header>
   <h1>Vortex-shedding cycle explorer</h1>
-  <p class="muted">PD 6688-1-4 · A.10 load cycles · In-line tube row · Bandwidth 0.30</p>
+  <p class="muted">PD 6688-1-4 · A.10 load cycles · <span id="active-arrangement">In-line tube row</span> · Bandwidth 0.30</p>
 </header>
 <div class="layout">
 <section aria-labelledby="cycles-heading">
@@ -74,8 +78,9 @@ footer{margin-top:16px;font-size:.86rem;color:#465e6d}
 <section aria-labelledby="beam-heading">
   <h2 id="beam-heading">Tube and grating supports</h2>
   <p class="muted">Support positions measured from the lower free tip.</p>
-  <svg id="sketch" viewBox="0 0 372 235" role="img" aria-label="Vertical tube with dimensions for both overhangs and the central grating span"></svg>
+  <svg id="sketch" viewBox="0 0 372 235" role="img" aria-label="Vertical tube with dimensions for the full length, both overhangs and the central grating span"></svg>
   <p id="lengths" class="muted"></p>
+  <div class="control"><label for="total-length">Total tip-to-tip length [m]</label><input id="total-length" type="number" min=".5" step=".001" value="8.977" required></div>
   <div class="supports">
     <label for="lower-type">Lower grating<select id="lower-type"><option value="pin">Pinned</option><option value="fixed">Fixed</option></select></label>
     <label for="upper-type">Upper grating<select id="upper-type"><option value="pin">Pinned</option><option value="fixed">Fixed</option></select></label>
@@ -84,7 +89,7 @@ footer{margin-top:16px;font-size:.86rem;color:#465e6d}
   <div class="control"><label for="upper">Upper support position</label><output id="upper-out" for="upper"></output><input id="upper" type="range" min=".45" max="8.927" step=".001" value="6.622"></div>
   <div class="control"><label for="diameter">Tube outside diameter</label><output id="diameter-out" for="diameter"></output><input id="diameter" type="range" min="40" max="140" step="1" value="80"></div>
   <div class="control"><label for="grating-span">Distance between gratings</label><output id="grating-span-out" for="grating-span"></output><input id="grating-span" type="range" min=".4" max="5.813" step=".001" value="3.508"></div>
-  <div class="control strouhal-controls"><label for="spacing">In-line tube spacing (centre to centre)</label><output id="spacing-out" for="spacing"></output><input id="spacing" type="range" min="80" max="2500" step="1" value="250"></div>
+  <div class="control strouhal-controls" id="spacing-control"><label for="spacing">In-line tube spacing (centre to centre)</label><output id="spacing-out" for="spacing"></output><input id="spacing" type="range" min="80" max="2500" step="1" value="250"></div>
   <div class="control"><label for="damping">Damping (logarithmic decrement)</label><output id="damping-out" for="damping"></output><input id="damping" type="range" min=".005" max=".1" step=".001" value=".012"></div>
   <div id="strouhal-box">
     <h2>Strouhal number</h2>
@@ -97,13 +102,18 @@ footer{margin-top:16px;font-size:.86rem;color:#465e6d}
 </div>
 <section class="response" aria-labelledby="response-heading">
   <h2 id="response-heading">Peak beam response</h2>
-  <p class="muted">Approach 1 sensitivity case for the first mode of an uncoupled in-line row. All modal regions contribute to the correlation calculation. The diagrams show one peak of the alternating response.</p>
+  <fieldset class="arrangement">
+    <legend>Tube arrangement</legend>
+    <label><input type="radio" name="arrangement" id="arrangement-isolated" value="isolated"> Isolated tube</label>
+    <label><input type="radio" name="arrangement" id="arrangement-row" value="row" checked> In-line row</label>
+  </fieldset>
+  <p class="muted">Approach 1 estimates the peak vibration amplitude for the first beam mode at resonance. The amplitude is measured from the mean position to one extreme. All four diagrams show the same instant, with the largest displacement drawn downwards.</p>
   <p id="response-summary" class="response-note"></p>
   <div id="response-figures" class="response-grid">
-    <div class="diagram"><h3>Peak displacement</h3><p class="muted">Cross-wind displacement [mm]</p><svg id="displacement-diagram" viewBox="0 0 460 205" role="img" aria-label="Peak displacement along the tube, with an exaggerated transverse scale"></svg></div>
+    <div class="diagram"><h3>Peak displacement</h3><p class="muted">Cross-wind displacement [mm], with the mean position at zero.</p><svg id="displacement-diagram" viewBox="0 0 460 205" role="img" aria-label="Cross-wind displacement along the tube, with the largest displacement drawn downwards"></svg></div>
     <div class="diagram"><h3>Equivalent force and support reactions</h3><p class="muted">Distributed transverse inertia load [N/m]. Blue arrows show where the grating reactions act and their directions.</p><svg id="force-diagram" viewBox="0 0 460 205" role="img" aria-label="Signed equivalent distributed force and grating reactions along the tube"></svg><p id="reactions"></p></div>
     <div class="diagram"><h3>Shear force</h3><p class="muted">Internal shear [kN]</p><svg id="shear-diagram" viewBox="0 0 460 205" role="img" aria-label="Signed shear diagram with jumps at the grating reactions"></svg></div>
-    <div class="diagram"><h3>Bending moment</h3><p class="muted">Internal bending moment [kN·m]</p><svg id="moment-diagram" viewBox="0 0 460 205" role="img" aria-label="Signed bending moment diagram including fixed-support couple jumps"></svg></div>
+    <div class="diagram"><h3>Bending moment</h3><p class="muted">Internal bending moment [kN·m]. Hogging (negative) is above the beam and sagging (positive) is below.</p><svg id="moment-diagram" viewBox="0 0 460 205" role="img" aria-label="Bending moment on the tension side, with negative values above the beam and positive values below"></svg></div>
   </div>
   <details id="convergence">
     <summary>Peak displacement calculation and convergence</summary>
@@ -112,12 +122,12 @@ footer{margin-top:16px;font-size:.86rem;color:#465e6d}
     <table><thead><tr><th scope="col">Step</th><th scope="col">Trial [mm]</th><th scope="col">K<sub>w</sub></th><th scope="col">Updated [mm]</th></tr></thead><tbody id="iteration-rows"></tbody></table>
   </details>
 </section>
-<footer>Model inputs held fixed are the 8.977 m total tube length, 2 mm wall and 0.30 bandwidth. Pins restrain cross-wind translation. Fixed supports also restrain rotation. The lifetime average divides the raw cycle count by the design life in seconds.</footer>
+<footer>The wall thickness is 2 mm and the bandwidth is 0.30. The row model assumes uncoupled tubes in line with the wind. Pins restrain cross-wind translation. Fixed supports also restrain rotation. The lifetime average divides the raw cycle count by the design life in seconds.</footer>
 </main>
 <script>
 "use strict";
 const model = {
-  length: 8.977, wall: .002, modulus: 70e9, density: 2700,
+  wall: .002, modulus: 70e9, density: 2700,
   minSpan: .40, tip: .05, bandwidth: .30, secondsPerYear: 3.2e7, windFactor: .20,
   screen: 1.25, cycleMinimum: 1e4
 };
@@ -132,12 +142,13 @@ function rawCycles(frequency, ratio, years) {
   return 2 * model.secondsPerYear * years * frequency * model.bandwidth * r2 * Math.exp(-r2);
 }
 
-function firstMode(diameter, lower, upper, lowerFixed, upperFixed, meshSize = .12) {
+function firstMode(length, diameter, lower, upper, lowerFixed, upperFixed, meshSize = .12) {
   const inner = diameter - 2 * model.wall;
   const ei = model.modulus * Math.PI / 64 * (diameter ** 4 - inner ** 4);
   const massPerM = model.density * Math.PI / 4 * (diameter ** 2 - inner ** 2);
-  const lengths = [lower, upper - lower, model.length - upper];
-  const subdivisions = lengths.map(length => Math.max(2, Math.round(length / meshSize)));
+  const lengths = [lower, upper - lower, length - upper];
+  const elementSize = Math.max(meshSize, length / 250);
+  const subdivisions = lengths.map(span => Math.max(2, Math.round(span / elementSize)));
   const elements = lengths.flatMap((length, index) =>
     Array(subdivisions[index]).fill(length / subdivisions[index]));
   const lowerDof = 2 * subdivisions[0];
@@ -220,7 +231,7 @@ function firstMode(diameter, lower, upper, lowerFixed, upperFixed, meshSize = .1
   const second = iterate(i => Math.sin(2 * Math.PI * (i + .3) / size));
   const {inverse, vector} = first.inverse >= second.inverse ? first : second;
   return {
-    frequency: 1 / (2 * Math.PI * Math.sqrt(inverse)), ei, massPerM, elements, elementMatrices,
+    length, frequency: 1 / (2 * Math.PI * Math.sqrt(inverse)), ei, massPerM, elements, elementMatrices,
     dofs: free.map(index => index < 0 ? 0 : vector[index]), supportDofs: [lowerDof, upperDof]
   };
 }
@@ -243,7 +254,7 @@ function modeShape(mode) {
   const divisor = peak.y;
   for (const piece of pieces) piece.c = piece.c.map(value => value / divisor);
   for (const point of extrema) point.y /= divisor;
-  const zeros = [0, model.length];
+  const zeros = [0, mode.length];
   // Between stationary points the cubic is monotonic, so every crossing can be bracketed.
   for (const {x, h, c, critical} of pieces) {
     const partitions = [0, ...critical, 1].sort((a, b) => a - b);
@@ -306,7 +317,7 @@ function quadraticRoots(a, b, c) {
   return q === 0 ? [-b / (2 * a)] : [q / a, c / q];
 }
 
-function responseAmplitude(mode, shape, diameter, spacingRatio, st, critical, wind, damping) {
+function responseAmplitude(mode, shape, diameter, forceMultiplier, st, critical, wind, damping) {
   const reynolds = diameter * critical / 15e-6;
   if (critical >= model.screen * wind) return {reason: "Table A.3 gives zero lateral excitation at this wind speed."};
   if (reynolds < 1e4 || reynolds > 3e7) {
@@ -316,9 +327,8 @@ function responseAmplitude(mode, shape, diameter, spacingRatio, st, critical, wi
   const index = coefficients.findIndex(([re], i) => i > 0 && reynolds <= re);
   const [a, ca] = coefficients[index - 1], [b, cb] = coefficients[index];
   const basic = ca + (cb - ca) * Math.log(reynolds / a) / Math.log(b / a);
-  const rowFactor = Math.max(1, Math.min(1.5, 2.5 - .1 * spacingRatio));
   const windFactor = critical / wind <= .83 ? 1 : 3 - 2.4 * critical / wind;
-  const clat = basic * rowFactor * windFactor;
+  const clat = basic * forceMultiplier * windFactor;
   const scruton = 2 * damping * mode.massPerM / (1.226 * diameter ** 2);
   const scale = diameter * shape.k * clat / (st ** 2 * scruton);
   const steps = [];
@@ -333,7 +343,7 @@ function responseAmplitude(mode, shape, diameter, spacingRatio, st, critical, wi
     const kw = Math.min(.6, correlated / shape.absoluteIntegral);
     const next = scale * kw;
     steps.push({step: i, amp, kw, next});
-    if (Math.abs(next - amp) <= 1e-9) return {amp: next, steps, kw, clat, scruton, rowFactor, scale};
+    if (Math.abs(next - amp) <= 1e-9) return {amp: next, steps, kw, clat, scruton, scale};
     amp = next;
   }
   return {reason: "The A.7 amplitude iteration did not converge."};
@@ -388,6 +398,8 @@ function beamDiagrams(mode, shape, amplitude) {
 const get = id => document.getElementById(id);
 const controls = ["wind", "life", "diameter", "lower", "upper", "grating-span", "spacing", "damping", "manual", "source", "lower-type", "upper-type"];
 const defaults = Object.fromEntries(controls.map(id => [id, get(id).value]));
+const lengthInput = get("total-length");
+const initialLength = Number(lengthInput.defaultValue);
 const number = id => Number(get(id).value);
 const fixed = id => get(id + "-type").value === "fixed";
 const put = (id, value) => { get(id).textContent = value; };
@@ -404,14 +416,14 @@ function rate(value) {
   return String(Number(value.toPrecision(3)));
 }
 
-function drawBeam(lower, upper) {
+function drawBeam(length, lower, upper) {
   const positions = [lower, upper];
-  const y = distance => 210 - 185 * distance / model.length;
+  const y = distance => 210 - 185 * distance / length;
   const labels = positions.map((position, index) => {
     const name = index === 0 ? "lower" : "upper";
     const level = y(position);
     const labelY = y((lower + upper) / 2) + (index === 0 ? 11 : -11);
-    const displayY = upper - lower < 1.1 ? labelY : level;
+    const displayY = Math.abs(y(upper) - y(lower)) < 23 ? labelY : level;
     const symbol = fixed(name)
       ? '<path d="M78 -9v18 M78 -8l-8 6 M78 -1l-8 6 M78 6l-5 4" stroke="#172d3c" stroke-width="1.5"/><path d="M78 0h20" stroke="#172d3c" stroke-width="2"/><rect x="93" y="-5" width="10" height="10" fill="#172d3c"/>'
       : '<path d="M97 0l-16 -9v18Z" fill="white" stroke="#172d3c" stroke-width="1.5"/><path d="M79 -11v22" stroke="#172d3c"/>';
@@ -420,27 +432,30 @@ function drawBeam(lower, upper) {
       '<text x="128" y="' + (displayY + 4) + '" fill="#172d3c">' + position.toFixed(3) + ' m · ' +
       (fixed(name) ? "Fixed" : "Pinned") + '</text>';
   });
-  const dimensions = [0, lower, upper, model.length].map(y);
+  const dimensions = [0, lower, upper, length].map(y);
   const dimensionLabels = ["Lower overhang", "Between gratings", "Upper overhang"];
   const dimensionLines = dimensions.slice(1).map((end, i) => {
     const start = dimensions[i];
-    const length = (start - end) * model.length / 185;
+    const span = (start - end) * length / 185;
     const middle = (start + end) / 2;
     const labelY = [187, 117, 47][i];
     return '<path d="M247 ' + start + 'H258 M247 ' + end + 'H258 M253 ' + start + 'V' + end +
       ' M253 ' + middle + 'L266 ' + labelY + '" stroke="#718994" fill="none"/>' +
       '<text x="270" y="' + (labelY - 3) + '" fill="#365564" font-size="11">' + dimensionLabels[i] +
-      '</text><text x="270" y="' + (labelY + 12) + '" fill="#172d3c">' + length.toFixed(3) + ' m</text>';
+      '</text><text x="270" y="' + (labelY + 12) + '" fill="#172d3c">' + span.toFixed(3) + ' m</text>';
   });
   get("sketch").innerHTML = '<path d="M97 25v185" stroke="#136b75" stroke-width="5" stroke-linecap="round"/>' +
-    '<g fill="#465e6d" font-size="12"><text x="23" y="29">Free tip</text><text x="23" y="214">Free tip</text></g>' +
+    '<path d="M24 25h10m-5 0v185m-5 0h10" stroke="#718994" fill="none"/>' +
+    '<g fill="#465e6d" font-size="12"><text x="42" y="29">Free tip</text><text x="42" y="214">Free tip</text>' +
+    '<text transform="translate(20 117.5) rotate(-90)" text-anchor="middle">Total ' + length.toFixed(3) + ' m</text></g>' +
     '<g font-size="13">' + labels.join("") + dimensionLines.join("") + '</g>';
 }
 
-function plotDiagram(id, key, samples, lower, upper, peakX, reactions) {
+function plotDiagram(id, key, samples, length, lower, upper, peakX, reactions) {
   const limit = Math.max(1e-9, ...samples.map(point => Math.abs(point[key]))) * 1.13;
-  const x = distance => 57 + 384 * distance / model.length;
-  const y = value => 89 - 67 * value / limit;
+  const x = distance => 57 + 384 * distance / length;
+  const axisDirection = key === "moment" ? 1 : -1;
+  const y = value => 89 + axisDirection * 67 * value / limit;
   const line = samples.map(point => x(point.x).toFixed(2) + "," + y(point[key]).toFixed(2)).join(" ");
   const zero = y(0);
   const ticks = [-limit / 1.13, 0, limit / 1.13].map(value =>
@@ -454,7 +469,7 @@ function plotDiagram(id, key, samples, lower, upper, peakX, reactions) {
   let markers = "";
   if (key === "load") {
     for (let i = 1; i < 18; i++) {
-      const station = i * model.length / 18;
+      const station = i * length / 18;
       const point = samples.reduce((near, next) => Math.abs(next.x - station) < Math.abs(near.x - station) ? next : near);
       if (Math.abs(point.load) < .035 * limit) continue;
       const px = x(point.x), py = y(point.load), head = Math.sign(zero - py) * 5;
@@ -470,7 +485,7 @@ function plotDiagram(id, key, samples, lower, upper, peakX, reactions) {
     }
   }
   if (key === "displacement") {
-    markers = '<circle cx="' + x(peakX) + '" cy="' + y(limit / 1.13) + '" r="4" fill="#ae552c"/>';
+    markers = '<circle cx="' + x(peakX) + '" cy="' + y(-limit / 1.13) + '" r="4" fill="#ae552c"/>';
   }
   get(id).innerHTML = '<g font-family="system-ui,sans-serif" font-size="10" fill="#465e6d">' +
     ticks + labels + '<polyline points="' + line + '" fill="none" stroke="' + colour +
@@ -479,22 +494,24 @@ function plotDiagram(id, key, samples, lower, upper, peakX, reactions) {
 }
 
 function updateResponse(mode, shape, settings) {
-  const {manual, screened, diameter, spacingRatio, st, critical, wind, damping, lower, upper} = settings;
+  const {manual, screened, diameter, forceMultiplier, st, critical, wind, damping, lower, upper} = settings;
   let result;
   if (manual) result = {reason: "Select First beam mode to show the diagrams. A manual frequency updates the cycle plot only."};
   else if (screened) result = {reason: "Screened by A.1. No peak response is calculated."};
-  else result = responseAmplitude(mode, shape, diameter, spacingRatio, st, critical, wind, damping);
+  else result = responseAmplitude(mode, shape, diameter, forceMultiplier, st, critical, wind, damping);
   get("response-figures").hidden = Boolean(result.reason);
   get("convergence").hidden = Boolean(result.reason);
   if (result.reason) {
     put("response-summary", result.reason);
     return;
   }
-  const diagram = beamDiagrams(mode, shape, result.amp);
-  put("response-summary", "Peak displacement " + (1000 * result.amp).toFixed(1) +
-    " mm at " + shape.peakX.toFixed(3) + " m from the lower tip.");
+  // Use the half-cycle where the governing displacement is downwards.
+  const diagram = beamDiagrams(mode, shape, -result.amp);
+  put("response-summary", "Estimated peak amplitude " + (1000 * result.amp).toFixed(1) +
+    " mm at " + shape.peakX.toFixed(3) + " m from the lower tip, for resonance near " +
+    critical.toFixed(2) + " m/s.");
   for (const [id, key] of [["displacement","displacement"],["force","load"],["shear","shear"],["moment","moment"]]) {
-    plotDiagram(id + "-diagram", key, diagram.samples, lower, upper, shape.peakX, diagram.reactions);
+    plotDiagram(id + "-diagram", key, diagram.samples, mode.length, lower, upper, shape.peakX, diagram.reactions);
   }
   get("reactions").innerHTML = diagram.reactions.map(([force, couple], i) => {
     const moment = fixed(i === 0 ? "lower" : "upper") ? couple / 1000 : 0;
@@ -502,7 +519,7 @@ function updateResponse(mode, shape, settings) {
       " kN, " + moment.toFixed(3) + " kN·m";
   }).join("<br>") + "<br>Reactions are shown on the tube. Loads on the gratings reverse these signs.";
   put("response-factors", "K = " + shape.k.toFixed(3) + " · Scruton number " + result.scruton.toFixed(2) +
-    " · Row multiplier " + result.rowFactor.toFixed(3) + " · cₗₐₜ = " + result.clat.toFixed(3) +
+    " · Arrangement force multiplier " + forceMultiplier.toFixed(3) + " · cₗₐₜ = " + result.clat.toFixed(3) +
     " · A.7 amplitude per unit correlation factor " + (result.scale * 1000).toFixed(1) + " mm");
   const rows = result.steps.length <= 8 ? result.steps : [
     ...result.steps.slice(0, 6), null, ...result.steps.slice(-2)
@@ -643,39 +660,53 @@ function drawChart(frequency, wind, diameter, st, years, screened) {
   ctx.stroke();
 }
 
+let length = initialLength;
 let geometryKey = "", responseKey = "", beamMode, shape;
-function update(changed) {
-  let lower = number("lower"), upper = number("upper");
-  const spanControl = get("grating-span");
-  spanControl.max = (model.length - model.tip - lower).toFixed(3);
-  if (changed === "grating-span") upper = lower + number("grating-span");
-  if (upper - lower < model.minSpan - 1e-9) {
-    if (changed === "lower") lower = upper - model.minSpan;
-    else upper = lower + model.minSpan;
-  }
+function setSupportControls(lower, upper) {
+  get("lower").max = (length - model.tip - model.minSpan).toFixed(3);
+  get("upper").max = (length - model.tip).toFixed(3);
   get("lower").value = lower.toFixed(3);
   get("upper").value = upper.toFixed(3);
-  spanControl.max = (model.length - model.tip - lower).toFixed(3);
+  const spanControl = get("grating-span");
+  spanControl.max = (length - model.tip - lower).toFixed(3);
   spanControl.value = (upper - lower).toFixed(3);
+}
+
+function update(changed) {
+  let lower = number("lower"), upper = number("upper");
+  if (changed === "grating-span") upper = lower + number("grating-span");
+  upper = Math.min(upper, length - model.tip);
+  if (upper - lower < model.minSpan - 1e-9) {
+    if (changed === "lower" || changed === "total-length") lower = upper - model.minSpan;
+    else upper = lower + model.minSpan;
+  }
+  lower = Math.max(model.tip, lower);
+  setSupportControls(lower, upper);
   const diameterMM = number("diameter"), diameter = diameterMM / 1000;
   const spacingControl = get("spacing");
   spacingControl.min = diameterMM;
   const spacingMM = Math.max(diameterMM, number("spacing")), spacing = spacingMM / 1000;
   spacingControl.value = spacingMM;
+  const isRow = get("arrangement-row").checked;
+  get("spacing-control").hidden = !isRow;
+  get("inline-spacing").hidden = !isRow;
+  get("spacing-ratio").hidden = !isRow;
+  put("active-arrangement", isRow ? "In-line tube row" : "Isolated tube");
   const damping = number("damping");
   const wind = number("wind"), years = number("life");
-  const newGeometry = [diameter, lower, upper, fixed("lower"), fixed("upper")].join(",");
+  const newGeometry = [length, diameter, lower, upper, fixed("lower"), fixed("upper")].join(",");
   if (newGeometry !== geometryKey) {
     geometryKey = newGeometry;
-    beamMode = firstMode(diameter, lower, upper, fixed("lower"), fixed("upper"));
+    beamMode = firstMode(length, diameter, lower, upper, fixed("lower"), fixed("upper"));
     shape = modeShape(beamMode);
-    drawBeam(lower, upper);
+    drawBeam(length, lower, upper);
   }
   const manual = get("source").value === "manual";
   get("manual-control").hidden = !manual;
   const frequency = manual ? number("manual") : beamMode.frequency;
-  const st = rowStrouhal(diameter, spacing);
+  const st = isRow ? rowStrouhal(diameter, spacing) : .18;
   const spacingRatio = spacing / diameter;
+  const forceMultiplier = isRow ? Math.max(1, Math.min(1.5, 2.5 - .1 * spacingRatio)) : 1;
   const critical = frequency * diameter / st;
   const v0 = model.windFactor * wind;
   const screened = critical > model.screen * wind;
@@ -689,8 +720,11 @@ function update(changed) {
   put("res-minute", (frequency * 60).toFixed(0) + " cycles/min");
   put("flow", "Frequency " + frequency.toFixed(2) + " Hz · Critical wind " + critical.toFixed(2) +
     " m/s · v₀ " + v0.toFixed(2) + " m/s · vcrit/v₀ " + (critical / v0).toFixed(2));
-  put("equivalent", screened ? "" : "A.10 equivalent time at the resonant cycle rate: " +
-    (average / frequency * 100).toFixed(1) + "% of the design life. This is a cycle-count conversion, not a measured duration.");
+  const equivalentFraction = average / frequency;
+  put("equivalent", screened ? "" : "The estimated count equals " + rate(years * equivalentFraction) +
+    " years of steady vibration at " + frequency.toFixed(2) + " Hz (" +
+    (100 * equivalentFraction).toFixed(1) +
+    "% of the design life). Actual vibration occurs as wind conditions vary.");
   put("wind-out", wind.toFixed(1) + " m/s");
   put("life-out", years + " years");
   put("diameter-out", diameterMM + " mm");
@@ -701,23 +735,34 @@ function update(changed) {
   put("damping-out", damping.toFixed(3));
   put("manual-out", number("manual").toFixed(2) + " Hz");
   put("lengths", "Lower overhang " + lower.toFixed(3) + " m · Between gratings " +
-    (upper - lower).toFixed(3) + " m · Upper overhang " + (model.length - upper).toFixed(3) + " m");
+    (upper - lower).toFixed(3) + " m · Upper overhang " + (length - upper).toFixed(3) + " m");
   put("inline-spacing", "In-line spacing s = " + spacingMM + " mm");
   put("spacing-ratio", "s/D = " + spacingMM + "/" + diameterMM + " = " + spacingRatio.toFixed(3));
-  put("formula", spacingRatio <= 9 ? "St = 0.10 + 0.085 × log₁₀(" + spacingRatio.toFixed(3) +
-    ") = " + st.toFixed(4) : "St = 0.18 for s/D > 9");
+  const rowFormula = spacingRatio <= 9 ? "St = 0.10 + 0.085 × log₁₀(" + spacingRatio.toFixed(3) +
+    ") = " + st.toFixed(4) : "St = 0.18 for s/D > 9";
+  put("formula", isRow ? rowFormula : "St = 0.18 for an isolated circular tube");
   put("critical-formula", "vcrit = f × D / St = " + critical.toFixed(2) + " m/s");
-  const nextResponseKey = [geometryKey, manual, critical, spacingRatio, wind, damping].join(",");
+  const nextResponseKey = [geometryKey, manual, critical, forceMultiplier, wind, damping].join(",");
   if (nextResponseKey !== responseKey) {
     responseKey = nextResponseKey;
-    updateResponse(beamMode, shape, {manual, screened, diameter, spacingRatio, st,
+    updateResponse(beamMode, shape, {manual, screened, diameter, forceMultiplier, st,
       critical, wind, damping, lower, upper});
   }
   drawChart(frequency, wind, diameter, st, years, screened);
 }
 
 for (const id of controls) get(id).addEventListener("input", () => update(id));
+for (const id of ["arrangement-isolated", "arrangement-row"]) get(id).addEventListener("change", () => update());
+lengthInput.addEventListener("change", () => {
+  if (lengthInput.checkValidity()) length = lengthInput.valueAsNumber;
+  lengthInput.value = length.toFixed(3);
+  update("total-length");
+});
 get("reset").addEventListener("click", () => {
+  length = initialLength;
+  lengthInput.value = length.toFixed(3);
+  setSupportControls(Number(defaults.lower), Number(defaults.upper));
+  get("arrangement-row").checked = true;
   get("spacing").min = defaults.diameter;
   for (const id of controls) get(id).value = defaults[id];
   update();
