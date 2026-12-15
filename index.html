@@ -45,6 +45,10 @@ button{cursor:pointer}
 #strouhal-box{margin-top:15px;padding:12px;background:#eef5f6;border-radius:8px;font-size:.91rem}
 #formula{font-variant-numeric:tabular-nums;margin-top:4px;overflow-wrap:anywhere}
 #flow{font-size:.9rem;min-height:44px}
+.comparison{margin-top:18px}
+.comparison table{width:100%;border-collapse:collapse;margin-top:12px;font-variant-numeric:tabular-nums}
+.comparison th,.comparison td{padding:8px;border-bottom:1px solid #d6e2e6;text-align:left}
+.comparison td{font-weight:600}
 footer{margin-top:16px;font-size:.86rem;color:#465e6d}
 [hidden]{display:none!important}
 @media(max-width:850px){.layout{grid-template-columns:1fr}}
@@ -127,14 +131,35 @@ footer{margin-top:16px;font-size:.86rem;color:#465e6d}
     <table><thead><tr><th scope="col">Step</th><th scope="col">Trial [mm]</th><th scope="col">K<sub>w</sub></th><th scope="col">Updated [mm]</th></tr></thead><tbody id="iteration-rows"></tbody></table>
   </details>
 </section>
-<footer>The wall thickness is 2 mm and the bandwidth is 0.30. The row model assumes uncoupled tubes in line with the wind. Pins restrain cross-wind translation. Fixed supports also restrain rotation. The lifetime average divides the raw cycle count by the design life in seconds.</footer>
+<section class="comparison" aria-labelledby="comparison-heading">
+  <h2 id="comparison-heading">Approach 1 vs Approach 2</h2>
+  <p class="muted">Both methods below use the same isolated, uniform cantilever with an ideal fixed root and free tip. PD 6688 A.1.5.1.3 limits Approach 2 to the first mode of qualifying cantilevers and excludes in-line rows. The reference cantilever uses one overhang length from your tube.</p>
+  <div class="source">
+    <label for="reference-overhang">Reference cantilever length</label>
+    <select id="reference-overhang"><option value="lower">Lower overhang</option><option value="upper">Upper overhang</option></select>
+  </div>
+  <p id="reference-inputs" class="muted response-note"></p>
+  <table>
+    <thead><tr><th scope="col">Quantity</th><th scope="col">Approach 1</th><th scope="col">Approach 2</th></tr></thead>
+    <tbody>
+      <tr><th scope="row">Peak tip displacement</th><td id="reference-a1-peak"></td><td id="reference-a2-peak"></td></tr>
+      <tr><th scope="row">Bandwidth</th><td>0.30</td><td>0.15</td></tr>
+      <tr><th scope="row">Raw lifetime cycles</th><td id="reference-a1-cycles"></td><td id="reference-a2-cycles"></td></tr>
+      <tr><th scope="row">Lifetime average</th><td id="reference-a1-average"></td><td id="reference-a2-average"></td></tr>
+    </tbody>
+  </table>
+  <p id="reference-a2-factors" class="muted response-note"></p>
+  <p id="reference-floor" class="muted response-note" hidden>A.10 recommends a minimum of 10,000 cycles where the check applies. The table shows the raw counts.</p>
+  <p class="muted response-note">Approach 2 uses Table A.6 with K<sub>a</sub> = K<sub>a,max</sub> (the 0% turbulence reference). The design-life average is the raw count divided by the design life in seconds. It gives no stress-range spectrum.</p>
+</section>
+<footer>The wall thickness is 2 mm. The row model assumes uncoupled tubes in line with the wind. Pins restrain cross-wind translation. Fixed supports also restrain rotation.</footer>
 </main>
 <script>
 "use strict";
 const model = {
-  wall: .002, modulus: 70e9, density: 2700,
+  wall: .002, modulus: 70e9, density: 2700, airDensity: 1.226, airViscosity: 15e-6,
   minSpan: .40, tip: .05, bandwidth: .30, secondsPerYear: 3.2e7, windFactor: .20,
-  screen: 1.25, cycleMinimum: 1e4
+  approach2Bandwidth: .15, screen: 1.25, cycleMinimum: 1e4
 };
 
 function rowStrouhal(diameter, spacing) {
@@ -142,15 +167,20 @@ function rowStrouhal(diameter, spacing) {
   return ratio <= 9 ? .10 + .085 * Math.log10(ratio) : .18;
 }
 
-function rawCycles(frequency, ratio, years) {
+function rawCycles(frequency, ratio, years, bandwidth = model.bandwidth) {
   const r2 = ratio * ratio;
-  return 2 * model.secondsPerYear * years * frequency * model.bandwidth * r2 * Math.exp(-r2);
+  return 2 * model.secondsPerYear * years * frequency * bandwidth * r2 * Math.exp(-r2);
 }
 
-function firstMode(length, diameter, lower, upper, lowerFixed, upperFixed, meshSize = .12) {
+function tubeProperties(diameter) {
   const inner = diameter - 2 * model.wall;
   const ei = model.modulus * Math.PI / 64 * (diameter ** 4 - inner ** 4);
   const massPerM = model.density * Math.PI / 4 * (diameter ** 2 - inner ** 2);
+  return {ei, massPerM};
+}
+
+function firstMode(length, diameter, lower, upper, lowerFixed, upperFixed, meshSize = .12) {
+  const {ei, massPerM} = tubeProperties(diameter);
   const lengths = [lower, upper - lower, length - upper];
   const elementSize = Math.max(meshSize, length / 250);
   const subdivisions = lengths.map(span => Math.max(2, Math.round(span / elementSize)));
@@ -323,7 +353,7 @@ function quadraticRoots(a, b, c) {
 }
 
 function responseAmplitude(mode, shape, diameter, forceMultiplier, st, critical, wind, damping) {
-  const reynolds = diameter * critical / 15e-6;
+  const reynolds = diameter * critical / model.airViscosity;
   if (critical >= model.screen * wind) return {reason: "Table A.3 gives zero lateral excitation at this wind speed."};
   if (reynolds < 1e4 || reynolds > 3e7) {
     return {reason: "The Reynolds number (" + reynolds.toFixed(0) + ") lies outside the Figure A.5 curve used here."};
@@ -334,7 +364,7 @@ function responseAmplitude(mode, shape, diameter, forceMultiplier, st, critical,
   const basic = ca + (cb - ca) * Math.log(reynolds / a) / Math.log(b / a);
   const windFactor = critical / wind <= .83 ? 1 : 3 - 2.4 * critical / wind;
   const clat = basic * forceMultiplier * windFactor;
-  const scruton = 2 * damping * mode.massPerM / (1.226 * diameter ** 2);
+  const scruton = 2 * damping * mode.massPerM / (model.airDensity * diameter ** 2);
   const scale = diameter * shape.k * clat / (st ** 2 * scruton);
   const steps = [];
   let amp = .6 * scale;
@@ -352,6 +382,77 @@ function responseAmplitude(mode, shape, diameter, forceMultiplier, st, critical,
     amp = next;
   }
   return {reason: "The A.7 amplitude iteration did not converge."};
+}
+
+function uniformCantilever(height, diameter) {
+  const {ei, massPerM} = tubeProperties(diameter);
+  // First root of cos(beta) cosh(beta) = -1 for a fixed–free beam.
+  const beta = 1.875104068711961;
+  const frequency = (beta / height) ** 2 * Math.sqrt(ei / massPerM) / (2 * Math.PI);
+  const coefficient = (Math.cosh(beta) + Math.cos(beta)) / (Math.sinh(beta) + Math.sin(beta));
+  const modeAt = x => {
+    const z = beta * x / height;
+    return (Math.cosh(z) - Math.cos(z) - coefficient * (Math.sinh(z) - Math.sin(z))) / 2;
+  };
+  function integrate(lo, hi, power) {
+    const step = (hi - lo) / 96;
+    let sum = modeAt(lo) ** power + modeAt(hi) ** power;
+    for (let i = 1; i < 96; i++) sum += (i % 2 ? 4 : 2) * modeAt(lo + i * step) ** power;
+    return sum * step / 3;
+  }
+  const integral = (lo, hi) => integrate(lo, hi, 1);
+  const absoluteIntegral = integral(0, height);
+  const shape = {integral, absoluteIntegral, k: absoluteIntegral / (4 * Math.PI * integrate(0, height, 2)),
+    lobes: [{lo: 0, hi: height, peak: height, ordinate: 1}]};
+  return {frequency, massPerM, shape};
+}
+
+function approach2(height, diameter, massPerM, st, critical, damping) {
+  const reynolds = diameter * critical / model.airViscosity;
+  const constants = [[1e5,.02,2],[5e5,.005,.5],[1e6,.01,1]];
+  const tableRe = Math.max(1e5, Math.min(1e6, reynolds));
+  const [lo, hi] = tableRe <= 5e5 ? [constants[0], constants[1]] : [constants[1], constants[2]];
+  const weight = Math.log(tableRe / lo[0]) / Math.log(hi[0] / lo[0]);
+  const cc = lo[1] + weight * (hi[1] - lo[1]);
+  const ka = lo[2] + weight * (hi[2] - lo[2]);
+  const aL = .4;
+  const massRatio = model.airDensity * diameter ** 2 / massPerM;
+  const scruton = 2 * damping / massRatio;
+  // Use the closed form in A.15–A.16, consistent with EN 1991-1-4 E.14.
+  const reducedScruton = scruton / (4 * Math.PI * ka);
+  const c1 = aL ** 2 / 2 * (1 - reducedScruton);
+  const c2 = massRatio * aL ** 2 / ka * cc ** 2 / st ** 4 * diameter / height;
+  const root = Math.sqrt(c1 ** 2 + c2);
+  // Rationalise A.15 when c1 is negative to avoid cancellation.
+  const sigma = diameter * Math.sqrt(c1 < 0 ? c2 / (root - c1) : c1 + root);
+  const kp = Math.SQRT2 * (1 + 1.2 * Math.atan(.75 * reducedScruton ** 4));
+  return {amp: sigma * kp, sigma, kp, cc, ka, scruton};
+}
+
+function updateReference(height, diameter, wind, years, damping) {
+  const st = .18;
+  const reference = uniformCantilever(height, diameter);
+  const critical = reference.frequency * diameter / st;
+  const screened = critical > model.screen * wind;
+  const a1 = screened ? {reason: "Screened by A.1"} :
+    responseAmplitude(reference, reference.shape, diameter, 1, st, critical, wind, damping);
+  const a2 = approach2(height, diameter, reference.massPerM, st, critical, damping);
+  const lifetime = years * model.secondsPerYear;
+  const ratio = critical / (model.windFactor * wind);
+  const n1 = rawCycles(reference.frequency, ratio, years);
+  const n2 = rawCycles(reference.frequency, ratio, years, model.approach2Bandwidth);
+  put("reference-inputs", "Length " + height.toFixed(3) + " m · Frequency " + reference.frequency.toFixed(2) +
+    " Hz · Critical wind " + critical.toFixed(2) + " m/s · St " + st.toFixed(2) +
+    " · Scruton number " + a2.scruton.toFixed(2));
+  put("reference-a1-peak", a1.reason || (1000 * a1.amp).toFixed(1) + " mm");
+  put("reference-a2-peak", screened ? "Screened by A.1" : (1000 * a2.amp).toFixed(1) + " mm");
+  put("reference-a1-cycles", screened ? "Screened by A.1" : scientific(n1));
+  put("reference-a2-cycles", screened ? "Screened by A.1" : scientific(n2));
+  put("reference-a1-average", screened ? "—" : rate(n1 / lifetime) + " cycles/s");
+  put("reference-a2-average", screened ? "—" : rate(n2 / lifetime) + " cycles/s");
+  put("reference-a2-factors", screened ? "" : "Approach 2 RMS displacement " + (1000 * a2.sigma).toFixed(1) +
+    " mm · Peak factor " + a2.kp.toFixed(3) + " · Cc " + a2.cc.toFixed(4) + " · Ka " + a2.ka.toFixed(3));
+  get("reference-floor").hidden = screened || n2 >= model.cycleMinimum;
 }
 
 function beamDiagrams(mode, shape, amplitude) {
@@ -704,7 +805,7 @@ function setArrangement(value) {
   for (const input of arrangementInputs) input.checked = input.value === arrangement;
 }
 
-let geometryKey = "", responseKey = "", beamMode, shape;
+let geometryKey = "", responseKey = "", referenceKey = "", beamMode, shape;
 function setSupportControls(lower, upper) {
   get("lower").max = (length - model.tip - model.minSpan).toFixed(3);
   get("upper").max = (length - model.tip).toFixed(3);
@@ -791,10 +892,17 @@ function update(changed) {
     updateResponse(beamMode, shape, {manual, screened, diameter, forceMultiplier, st,
       critical, wind, damping, lower, upper});
   }
+  const height = get("reference-overhang").value === "upper" ? length - upper : lower;
+  const nextReferenceKey = [height, diameter, wind, years, damping].join(",");
+  if (nextReferenceKey !== referenceKey) {
+    referenceKey = nextReferenceKey;
+    updateReference(height, diameter, wind, years, damping);
+  }
   drawChart(frequency, wind, diameter, st, years, screened);
 }
 
 for (const id of controls) get(id).addEventListener("input", () => update(id));
+get("reference-overhang").addEventListener("change", () => update());
 for (const input of arrangementInputs) {
   input.addEventListener("change", () => {
     setArrangement(input.value);
@@ -811,6 +919,7 @@ get("reset").addEventListener("click", () => {
   lengthInput.value = length.toFixed(3);
   setSupportControls(Number(defaults.lower), Number(defaults.upper));
   setArrangement("row");
+  get("reference-overhang").value = "lower";
   get("spacing").min = defaults.diameter;
   for (const id of controls) get(id).value = defaults[id];
   update();
