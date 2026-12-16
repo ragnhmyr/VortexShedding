@@ -73,7 +73,7 @@ th,td{padding:5px;text-align:right;border-bottom:1px solid #d7e3e6}
       <p id="selected-stress"></p>
     </div>
     <svg id="plot" viewBox="0 0 700 370" role="img" aria-label="S–N curve on logarithmic axes, with stress range on the vertical axis and endurance cycles on the horizontal axis"></svg>
-    <p class="legend">Blue line · fatigue resistance on an unfactored stress-range axis. Orange dot · selected stress range.</p>
+    <p class="legend">Blue line · fatigue resistance on an unfactored stress-range axis. Blue dots · slope change and cut-off. Orange dot · selected stress range.</p>
     <p id="limits"></p>
     <p id="cutoff-note"></p>
     <p>Endurance uses γ<sub>Ff</sub> × γ<sub>Mf</sub> × Δσ against the characteristic curve. The second branch is used for variable-amplitude fatigue. Pair each applied cycle count with the endurance at its stress range. Choose the detail and factors for the applicable edition and National Annex.</p>
@@ -86,7 +86,7 @@ th,td{padding:5px;text-align:right;border-bottom:1px solid #d7e3e6}
   <p id="series-status"></p>
   <table id="series-table"><thead><tr><th scope="col">Unfactored Δσ [MPa]</th><th scope="col">Factored Δσ [MPa]</th><th scope="col">Endurance [cycles]</th></tr></thead><tbody id="series-rows"></tbody></table>
 </details>
-<p class="legend"><a href="https://eurocodes.jrc.ec.europa.eu/sites/default/files/2025-08/2025_2G-Eurocodes-Workshop_EN9_Lukic%2BSkejic_250527-Final_website.pdf#page=5">European Commission JRC · EN 1999-1-3 fatigue verification</a></p>
+<p class="legend">BS EN 1999-1-3:2007 · Eurocode 9, Structures susceptible to fatigue · Clause 6.2.1 and Figure 6.1.</p>
 </main>
 <script>
 "use strict";
@@ -131,6 +131,11 @@ function drawPlot(curve, stress, selectedCycles) {
   const points = [[firstCycles, firstStress], [curve.knee, curve.kneeStress / curve.gamma],
     [curve.end, unfactoredCutoff]];
   const line = points.map(([n, s]) => x(n) + "," + y(s)).join(" ");
+  const kneeX = x(curve.knee);
+  const kneeY = y(curve.kneeStress / curve.gamma);
+  const cutoffX = x(curve.end);
+  const cutoffY = y(unfactoredCutoff);
+  const labelKneeOnLeft = kneeX > 566;
   const marker = selectedCycles === null ? "" :
     '<path d="M84 ' + y(stress) + 'H' + x(selectedCycles) + 'V310" fill="none" stroke="#b95c22" stroke-dasharray="5 4"/>' +
     '<circle cx="' + x(selectedCycles) + '" cy="' + y(stress) + '" r="5.5" fill="#d56d25" stroke="white" stroke-width="1.5"/>';
@@ -138,8 +143,10 @@ function drawPlot(curve, stress, selectedCycles) {
     '<g stroke="#dde7e9" style="paint-order:stroke fill">' + grid + '</g>' +
     '<path d="M84 16V310H674" fill="none" stroke="#718d98"/>' +
     '<polyline points="' + line + '" fill="none" stroke="#17657c" stroke-width="3"/>' +
-    '<circle cx="' + x(curve.knee) + '" cy="' + y(curve.kneeStress / curve.gamma) + '" r="4" fill="#17657c"/>' +
-    '<circle cx="' + x(curve.end) + '" cy="' + y(unfactoredCutoff) + '" r="4" fill="#17657c"/>' +
+    '<circle cx="' + kneeX + '" cy="' + kneeY + '" r="4" fill="#17657c"/>' +
+    '<circle cx="' + cutoffX + '" cy="' + cutoffY + '" r="4" fill="#17657c"/>' +
+    txt(kneeX + (labelKneeOnLeft ? -9 : 9), kneeY - 10, "Slope change", labelKneeOnLeft ? "end" : "start") +
+    txt(cutoffX - 8, cutoffY + 17, "Cut-off", "end") +
     marker + txt(379, 357, "Endurance [cycles]") +
     '<text transform="translate(19 163) rotate(-90)" text-anchor="middle">Unfactored stress range [MPa]</text></g>';
 }
