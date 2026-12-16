@@ -1,0 +1,195 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Aluminium fatigue endurance</title>
+<style>
+:root{font-family:system-ui,sans-serif;color:#172b36;background:#eef4f5;line-height:1.5}
+*{box-sizing:border-box}
+body{margin:0}
+main{max-width:1150px;margin:auto;padding:clamp(16px,4vw,44px)}
+h1{font-size:clamp(1.8rem,5vw,2.8rem);letter-spacing:-.04em;margin:0}
+h2{font-size:1.1rem;margin:0 0 10px}
+p{margin:6px 0 14px;color:#425e6c}
+.layout{display:grid;grid-template-columns:minmax(230px,1fr) minmax(0,2.2fr);gap:16px;align-items:start}
+section,form,details{padding:18px;background:white;border:1px solid #d0dee1;border-radius:12px}
+label{display:block;font-size:.9rem;line-height:1.3}
+input{width:100%;margin:4px 0 12px;padding:6px 8px;border:1px solid #a2bbc4;border-radius:5px;font:inherit;color:inherit;background:#fbfdfd}
+input:focus,button:focus-visible{outline:2px solid #187a84;outline-offset:2px}
+.pair{display:grid;grid-template-columns:1fr 1fr;gap:0 10px}
+button{padding:6px 13px;font:inherit;color:inherit;background:#eff6f7;border:1px solid #a2bbc4;border-radius:5px;cursor:pointer}
+small{display:block;color:#425e6c;margin:-5px 0 12px}
+.result{background:#eef6f7;padding:12px;border-radius:6px;margin-bottom:12px}
+.result strong{font-size:1.28rem}
+.result p{margin:3px 0}
+svg{display:block;width:100%;height:auto}
+.legend{font-size:.85rem}
+details{margin-top:16px}
+summary{cursor:pointer;font-weight:600}
+table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
+th,td{padding:5px;text-align:right;border-bottom:1px solid #d7e3e6}
+#warning{color:#8a321b}
+@media(max-width:760px){.layout{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<main>
+<header>
+  <h1>Aluminium fatigue endurance</h1>
+  <p>EN 1999-1-3 bilinear stress-range–endurance curve</p>
+</header>
+<div class="layout">
+<form id="inputs" aria-labelledby="inputs-heading" novalidate>
+  <h2 id="inputs-heading">Fatigue inputs</h2>
+  <label for="stress">Unfactored stress range Δσ [MPa]</label>
+  <input id="stress" type="number" step="any" min="0" value="25" required>
+  <small>Enter maximum minus minimum stress for one cycle.</small>
+  <label for="category">Detail category Δσ<sub>C</sub> [MPa]</label>
+  <input id="category" type="number" step="any" min="0" value="23" required>
+  <div class="pair">
+    <div><label for="m1">Slope m₁</label><input id="m1" type="number" step="any" min="0" value="3.4" required></div>
+    <div><label for="m2">Slope m₂</label><input id="m2" type="number" step="any" min="0" value="5.4" required></div>
+    <div><label for="gamma-ff">γ<sub>Ff</sub></label><input id="gamma-ff" type="number" step="any" min="0" value="1" required></div>
+    <div><label for="gamma-mf">γ<sub>Mf</sub></label><input id="gamma-mf" type="number" step="any" min="0" value="1" required></div>
+  </div>
+  <label for="knee">Slope change [cycles]</label>
+  <input id="knee" type="number" step="any" min="2000000" value="5000000" required>
+  <label for="cutoff-cycles">Standard cut-off [cycles]</label>
+  <input id="cutoff-cycles" type="number" step="any" min="0" value="100000000" required>
+  <label for="cutoff-override">Optional characteristic cut-off [MPa]</label>
+  <input id="cutoff-override" type="number" step="any" min="0" placeholder="e.g. 9.3" aria-describedby="cutoff-help">
+  <small id="cutoff-help">Leave blank to derive it from the curve. An override sets the endpoint of the second branch.</small>
+  <label for="steps">Stress-range series points</label>
+  <input id="steps" type="number" min="2" max="1000" step="1" value="100" required>
+  <button type="reset">Reset</button>
+</form>
+<section aria-labelledby="results-heading">
+  <h2 id="results-heading">Stress range and endurance</h2>
+  <p id="warning" role="status"></p>
+  <div id="results">
+    <div class="result" aria-live="polite">
+      <strong id="endurance"></strong>
+      <p id="selected-stress"></p>
+    </div>
+    <svg id="plot" viewBox="0 0 700 370" role="img" aria-label="S–N curve on logarithmic axes, with stress range on the vertical axis and endurance cycles on the horizontal axis"></svg>
+    <p class="legend">Blue line · fatigue resistance on an unfactored stress-range axis. Orange dot · selected stress range.</p>
+    <p id="limits"></p>
+    <p id="cutoff-note"></p>
+    <p>Endurance uses γ<sub>Ff</sub> × γ<sub>Mf</sub> × Δσ against the characteristic curve. The second branch is used for variable-amplitude fatigue. Pair each applied cycle count with the endurance at its stress range. Choose the detail and factors for the applicable edition and National Annex.</p>
+  </div>
+</section>
+</div>
+<details id="series">
+  <summary>Stress-range series</summary>
+  <p>Even stress increments from the selected range down to the cut-off. Apply your own cycle count to each range for a cumulative damage check.</p>
+  <p id="series-status"></p>
+  <table id="series-table"><thead><tr><th scope="col">Unfactored Δσ [MPa]</th><th scope="col">Factored Δσ [MPa]</th><th scope="col">Endurance [cycles]</th></tr></thead><tbody id="series-rows"></tbody></table>
+</details>
+<p class="legend"><a href="https://eurocodes.jrc.ec.europa.eu/sites/default/files/2025-08/2025_2G-Eurocodes-Workshop_EN9_Lukic%2BSkejic_250527-Final_website.pdf#page=5">European Commission JRC · EN 1999-1-3 fatigue verification</a></p>
+</main>
+<script>
+"use strict";
+const referenceCycles = 2e6;
+const get = id => document.getElementById(id);
+const format = (value, precision = 3) => new Intl.NumberFormat("en-GB", {
+  maximumSignificantDigits: precision, notation: value >= 1e6 || (value > 0 && value < .01) ? "scientific" : "standard"
+}).format(value);
+
+function endurance(stress, curve) {
+  if (stress >= curve.kneeStress) return referenceCycles * (curve.category / stress) ** curve.m1;
+  return curve.knee * (curve.kneeStress / stress) ** curve.m2;
+}
+
+function drawPlot(curve, stress, selectedCycles) {
+  const unfactoredCutoff = curve.cutoff / curve.gamma;
+  const firstCycles = Math.min(1e4, selectedCycles ?? 1e4);
+  const firstStress = curve.category * (referenceCycles / firstCycles) ** (1 / curve.m1) / curve.gamma;
+  const minX = Math.floor(Math.log10(firstCycles));
+  const maxX = Math.max(minX + 1, Math.ceil(Math.log10(curve.end)));
+  const minY = Math.log10(Math.min(unfactoredCutoff, stress)) - .10;
+  const maxY = Math.log10(Math.max(firstStress, stress)) + .10;
+  const x = value => 84 + 590 * (Math.log10(value) - minX) / (maxX - minX);
+  const y = value => 310 - 294 * (Math.log10(value) - minY) / (maxY - minY);
+  const txt = (px, py, value, anchor = "middle") =>
+    '<text x="' + px + '" y="' + py + '" text-anchor="' + anchor + '">' + value + '</text>';
+  let grid = "";
+  const tickStep = Math.max(1, Math.ceil((maxX - minX) / 8));
+  for (let power = minX; power <= maxX; power += tickStep) {
+    const position = x(10 ** power);
+    grid += '<path d="M' + position + ' 16V310"/>' + txt(position, 332, "10^" + power);
+  }
+  const subdivisions = Math.max(1, Math.ceil((maxY - minY) / 4));
+  for (let decade = Math.floor(minY); decade <= maxY; decade += subdivisions) {
+    for (const multiple of subdivisions === 1 ? [1, 2, 5] : [1]) {
+      const stressTick = multiple * 10 ** decade;
+      const position = y(stressTick);
+      if (position < 16 || position > 310) continue;
+      grid += '<path d="M84 ' + position + 'H674"/>' + txt(77, position + 4, format(stressTick), "end");
+    }
+  }
+  const points = [[firstCycles, firstStress], [curve.knee, curve.kneeStress / curve.gamma],
+    [curve.end, unfactoredCutoff]];
+  const line = points.map(([n, s]) => x(n) + "," + y(s)).join(" ");
+  const marker = selectedCycles === null ? "" :
+    '<path d="M84 ' + y(stress) + 'H' + x(selectedCycles) + 'V310" fill="none" stroke="#b95c22" stroke-dasharray="5 4"/>' +
+    '<circle cx="' + x(selectedCycles) + '" cy="' + y(stress) + '" r="5.5" fill="#d56d25" stroke="white" stroke-width="1.5"/>';
+  get("plot").innerHTML = '<g font-size="13" fill="#425e6c" style="vector-effect:non-scaling-stroke">' +
+    '<g stroke="#dde7e9" style="paint-order:stroke fill">' + grid + '</g>' +
+    '<path d="M84 16V310H674" fill="none" stroke="#718d98"/>' +
+    '<polyline points="' + line + '" fill="none" stroke="#17657c" stroke-width="3"/>' +
+    '<circle cx="' + x(curve.knee) + '" cy="' + y(curve.kneeStress / curve.gamma) + '" r="4" fill="#17657c"/>' +
+    '<circle cx="' + x(curve.end) + '" cy="' + y(unfactoredCutoff) + '" r="4" fill="#17657c"/>' +
+    marker + txt(379, 357, "Endurance [cycles]") +
+    '<text transform="translate(19 163) rotate(-90)" text-anchor="middle">Unfactored stress range [MPa]</text></g>';
+}
+
+function update() {
+  const read = id => get(id).valueAsNumber;
+  const stress = read("stress"), category = read("category");
+  const m1 = read("m1"), m2 = read("m2"), knee = read("knee");
+  const cutoffCycles = read("cutoff-cycles"), steps = read("steps");
+  const ff = read("gamma-ff"), mf = read("gamma-mf"), gamma = ff * mf;
+  const override = get("cutoff-override").value === "" ? null : read("cutoff-override");
+  const kneeStress = category * (referenceCycles / knee) ** (1 / m1);
+  const standardCutoff = kneeStress * (knee / cutoffCycles) ** (1 / m2);
+  const cutoff = override ?? standardCutoff;
+  const end = override === null ? cutoffCycles : knee * (kneeStress / cutoff) ** m2;
+  const factored = gamma * stress;
+  const curve = {category, knee, m1, m2, kneeStress, cutoff, end, gamma};
+  const selectedCycles = factored < cutoff ? null : endurance(factored, curve);
+  const valid = [stress, category, m1, m2, knee, cutoffCycles, ff, mf, end, kneeStress, cutoff, factored]
+    .every(value => Number.isFinite(value) && value > 0) &&
+    knee >= referenceCycles && cutoffCycles > knee && cutoff < kneeStress &&
+    (selectedCycles === null || (Number.isFinite(selectedCycles) && selectedCycles > 0)) &&
+    Number.isInteger(steps) && steps >= 2 && steps <= 1000;
+  get("results").hidden = get("series").hidden = !valid;
+  get("warning").textContent = valid ? "" : "Enter positive values, a slope change at or after 2 million cycles, a later cut-off, and 2–1,000 series points. The stress cut-off must be below the stress at the slope change.";
+  if (!valid) return;
+  get("endurance").textContent = selectedCycles === null ? "Below cut-off" : format(selectedCycles, 4) + " cycles";
+  get("selected-stress").textContent = "Selected range " + format(stress) + " MPa · factored range " + format(factored) + " MPa";
+  get("limits").textContent = "Slope change at " + format(kneeStress, 4) + " MPa characteristic · cut-off " +
+    format(cutoff, 4) + " MPa characteristic (" + format(cutoff / gamma, 4) + " MPa unfactored) · cut-off / selected range " +
+    format(100 * cutoff / factored, 4) + "%";
+  get("cutoff-note").textContent = override === null ? "Calculated cut-off at " + format(end) + " cycles." :
+    "At the entered cut-off, the second branch ends at " + format(end, 4) + " cycles. The calculated cut-off at " +
+    format(cutoffCycles) + " cycles is " + format(standardCutoff, 4) + " MPa characteristic.";
+  drawPlot(curve, stress, selectedCycles);
+  get("series-table").hidden = selectedCycles === null;
+  get("series-status").textContent = selectedCycles === null ? "The selected range is below the cut-off." : "";
+  const rows = selectedCycles === null ? [] : Array.from({length: steps}, (_, i) => {
+    const stressAtStep = stress + (cutoff / gamma - stress) * i / (steps - 1);
+    const cycles = i === steps - 1 ? end : endurance(gamma * stressAtStep, curve);
+    return "<tr><td>" + format(stressAtStep, 5) + "</td><td>" +
+      format(gamma * stressAtStep, 5) + "</td><td>" + format(cycles, 5) + "</td></tr>";
+  });
+  get("series-rows").innerHTML = rows.join("");
+}
+
+get("inputs").addEventListener("submit", event => event.preventDefault());
+get("inputs").addEventListener("input", update);
+get("inputs").addEventListener("reset", () => queueMicrotask(update));
+update();
+</script>
+</body>
+</html>
