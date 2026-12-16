@@ -123,11 +123,13 @@ footer{margin-top:16px;font-size:.86rem;color:#465e6d}
   <div class="control strouhal-controls" id="spacing-control"><label for="spacing">In-line tube spacing (centre to centre)</label><output id="spacing-out" for="spacing"></output><input id="spacing" type="range" min="80" max="2500" step="1" value="250"></div>
   <div class="control"><label for="damping">Damping (logarithmic decrement)</label><output id="damping-out" for="damping"></output><input id="damping" type="range" min=".005" max=".1" step=".001" value=".012"></div>
   <div id="strouhal-box">
-    <h2>Strouhal number</h2>
+    <h2>Strouhal and Reynolds numbers</h2>
     <p id="inline-spacing"></p>
     <p id="spacing-ratio"></p>
     <p id="formula"></p>
     <p id="critical-formula"></p>
+    <p id="reynolds-formula"></p>
+    <small>Reynolds number compares inertia with viscosity in the flow around the tube. The tool evaluates it at the critical wind speed and uses it to look up the lateral force coefficient. Incoming wind turbulence intensity is a separate quantity.</small>
   </div>
 </section>
 </div>
@@ -140,6 +142,7 @@ footer{margin-top:16px;font-size:.86rem;color:#465e6d}
   </fieldset>
   <p class="muted">Approach 1 estimates the peak vibration amplitude for the first beam mode at resonance. The amplitude is measured from the mean position to one extreme. The diagrams use the half-cycle with the largest displacement drawn downwards.</p>
   <p id="response-summary" class="response-note"></p>
+  <p id="response-reynolds-note" class="muted response-note" role="status" hidden></p>
   <div id="response-figures" class="response-grid">
     <div class="diagram"><h3>Peak displacement</h3><p class="muted">Cross-wind displacement [mm], with the mean position at zero.</p><svg id="displacement-diagram" viewBox="0 0 460 205" role="img" aria-label="Cross-wind displacement along the tube, with the largest displacement drawn downwards"></svg></div>
     <div class="diagram"><h3>Equivalent force and support reactions</h3><p class="muted">Distributed transverse inertia load [N/m]. Blue arrows show where the grating reactions act and their directions.</p><svg id="force-diagram" viewBox="0 0 460 205" role="img" aria-label="Signed equivalent distributed force and grating reactions along the tube"></svg><p id="reactions"></p></div>
@@ -172,6 +175,7 @@ footer{margin-top:16px;font-size:.86rem;color:#465e6d}
     </tbody>
   </table>
   <p id="reference-a2-factors" class="muted response-note"></p>
+  <p id="reference-reynolds-note" class="muted response-note" hidden></p>
   <p id="reference-floor" class="muted response-note" hidden>A.10 recommends a minimum of 10,000 cycles where the check applies. The table shows the raw counts.</p>
   <p class="muted response-note">Approach 2 uses Table A.6 with K<sub>a</sub> = K<sub>a,max</sub> (the 0% turbulence reference). The design-life average is the raw count divided by the design life in seconds. It gives no stress-range spectrum.</p>
 </section>
@@ -380,16 +384,21 @@ function quadraticRoots(a, b, c) {
   return q === 0 ? [-b / (2 * a)] : [q / a, c / q];
 }
 
+function reynoldsAtCritical(diameter, critical) {
+  return diameter * critical / model.airViscosity;
+}
+
 function responseAmplitude(mode, shape, diameter, forceMultiplier, st, critical, wind, damping) {
-  const reynolds = diameter * critical / model.airViscosity;
+  const reynolds = reynoldsAtCritical(diameter, critical);
   if (critical >= model.screen * wind) return {reason: "Table A.3 gives zero lateral excitation at this wind speed."};
-  if (reynolds < 1e4 || reynolds > 3e7) {
-    return {reason: "The Reynolds number (" + reynolds.toFixed(0) + ") lies outside the Figure A.5 curve used here."};
-  }
   const coefficients = [[1e4,.7],[3e5,.7],[5e5,.2],[5e6,.2],[1e7,.3],[3e7,.3]];
-  const index = coefficients.findIndex(([re], i) => i > 0 && reynolds <= re);
+  const lookupRe = Math.max(coefficients[0][0], Math.min(coefficients.at(-1)[0], reynolds));
+  const index = coefficients.findIndex(([re], i) => i > 0 && lookupRe <= re);
   const [a, ca] = coefficients[index - 1], [b, cb] = coefficients[index];
-  const basic = ca + (cb - ca) * Math.log(reynolds / a) / Math.log(b / a);
+  const basic = ca + (cb - ca) * Math.log(lookupRe / a) / Math.log(b / a);
+  const reynoldsNote = lookupRe === reynolds ? "" : "Re " + scientific(reynolds) +
+    " is outside the Figure A.5 range (10⁴ to 3 × 10⁷). This Approach 1 sensitivity estimate uses an assumed " +
+    "cₗₐₜ,₀ = " + basic.toFixed(1) + " at the nearest chart endpoint.";
   const windFactor = critical / wind <= .83 ? 1 : 3 - 2.4 * critical / wind;
   const clat = basic * forceMultiplier * windFactor;
   const scruton = 2 * damping * mode.massPerM / (model.airDensity * diameter ** 2);
@@ -406,7 +415,7 @@ function responseAmplitude(mode, shape, diameter, forceMultiplier, st, critical,
     const kw = Math.min(.6, correlated / shape.absoluteIntegral);
     const next = scale * kw;
     steps.push({step: i, amp, kw, next});
-    if (Math.abs(next - amp) <= 1e-9) return {amp: next, steps, kw, clat, scruton, scale, correlationSegments};
+    if (Math.abs(next - amp) <= 1e-9) return {amp: next, steps, kw, clat, scruton, scale, correlationSegments, reynoldsNote};
     amp = next;
   }
   return {reason: "The A.7 amplitude iteration did not converge."};
@@ -435,7 +444,7 @@ function uniformCantilever(height, {ei, massPerM}) {
 }
 
 function approach2(height, diameter, massPerM, st, critical, damping) {
-  const reynolds = diameter * critical / model.airViscosity;
+  const reynolds = reynoldsAtCritical(diameter, critical);
   const constants = [[1e5,.02,2],[5e5,.005,.5],[1e6,.01,1]];
   const tableRe = Math.max(1e5, Math.min(1e6, reynolds));
   const [lo, hi] = tableRe <= 5e5 ? [constants[0], constants[1]] : [constants[1], constants[2]];
@@ -469,7 +478,8 @@ function updateReference(height, diameter, section, wind, years, damping, bandwi
   const n1 = rawCycles(reference.frequency, ratio, years, bandwidth);
   const n2 = rawCycles(reference.frequency, ratio, years, model.approach2Bandwidth);
   put("reference-inputs", "Length " + height.toFixed(3) + " m · Frequency " + reference.frequency.toFixed(2) +
-    " Hz · Critical wind " + critical.toFixed(2) + " m/s · St " + st.toFixed(2) +
+    " Hz · Critical wind " + critical.toFixed(2) + " m/s · Re " +
+    scientific(reynoldsAtCritical(diameter, critical)) + " · St " + st.toFixed(2) +
     " · Scruton number " + a2.scruton.toFixed(2));
   put("reference-a1-peak", a1.reason || (1000 * a1.amp).toFixed(1) + " mm");
   put("reference-a2-peak", screened ? "Screened by A.1" : (1000 * a2.amp).toFixed(1) + " mm");
@@ -479,6 +489,8 @@ function updateReference(height, diameter, section, wind, years, damping, bandwi
   put("reference-a2-average", screened ? "—" : rate(n2 / lifetime) + " cycles/s");
   put("reference-a2-factors", screened ? "" : "Approach 2 RMS displacement " + (1000 * a2.sigma).toFixed(1) +
     " mm · Peak factor " + a2.kp.toFixed(3) + " · Cc " + a2.cc.toFixed(4) + " · Ka " + a2.ka.toFixed(3));
+  put("reference-reynolds-note", a1.reynoldsNote || "");
+  get("reference-reynolds-note").hidden = !a1.reynoldsNote;
   get("reference-floor").hidden = screened || Math.min(n1, n2) >= model.cycleMinimum;
 }
 
@@ -688,6 +700,8 @@ function updateResponse(mode, shape, sectionModulus, settings) {
   else result = responseAmplitude(mode, shape, diameter, forceMultiplier, st, critical, wind, damping);
   get("response-figures").hidden = Boolean(result.reason);
   get("convergence").hidden = Boolean(result.reason);
+  put("response-reynolds-note", result.reynoldsNote || "");
+  get("response-reynolds-note").hidden = !result.reynoldsNote;
   drawBeam(mode.length, lower, upper, result.correlationSegments);
   if (result.reason) {
     put("response-summary", result.reason);
@@ -906,6 +920,7 @@ function update(changed) {
   const spacingRatio = spacing / diameter;
   const forceMultiplier = isRow ? Math.max(1, Math.min(1.5, 2.5 - .1 * spacingRatio)) : 1;
   const critical = frequency * diameter / st;
+  const reynolds = reynoldsAtCritical(diameter, critical);
   const v0 = model.windFactor * wind;
   const screened = critical > model.screen * wind;
   const bandwidth = number("bandwidth");
@@ -921,7 +936,7 @@ function update(changed) {
   put("res-second", frequency.toFixed(2) + " cycles/s");
   put("res-minute", (frequency * 60).toFixed(0) + " cycles/min");
   put("flow", "Frequency " + frequency.toFixed(2) + " Hz · Critical wind " + critical.toFixed(2) +
-    " m/s · v₀ " + v0.toFixed(2) + " m/s · vcrit/v₀ " + (critical / v0).toFixed(2));
+    " m/s · Re " + scientific(reynolds) + " · v₀ " + v0.toFixed(2) + " m/s · vcrit/v₀ " + (critical / v0).toFixed(2));
   const equivalentFraction = average / frequency;
   put("equivalent", screened ? "" : "The estimated count equals " + rate(years * equivalentFraction) +
     " years of steady vibration at " + frequency.toFixed(2) + " Hz (" +
@@ -946,6 +961,7 @@ function update(changed) {
     ") = " + st.toFixed(4) : "St = 0.18 for s/D > 9";
   put("formula", isRow ? rowFormula : "St = 0.18 for an isolated circular tube");
   put("critical-formula", "vcrit = f × D / St = " + critical.toFixed(2) + " m/s");
+  put("reynolds-formula", "Re = vcrit × D / ν = " + scientific(reynolds));
   const nextResponseKey = [geometryKey, manual, critical, forceMultiplier, wind, damping].join(",");
   if (nextResponseKey !== responseKey) {
     responseKey = nextResponseKey;
