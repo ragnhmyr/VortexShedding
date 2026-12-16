@@ -97,6 +97,10 @@ footer{margin-top:16px;font-size:.86rem;color:#465e6d}
   <div class="control"><label for="lower">Lower support position</label><output id="lower-out" for="lower"></output><input id="lower" type="range" min=".05" max="8.527" step=".001" value="3.114"></div>
   <div class="control"><label for="upper">Upper support position</label><output id="upper-out" for="upper"></output><input id="upper" type="range" min=".45" max="8.927" step=".001" value="6.622"></div>
   <div class="control"><label for="diameter">Tube outside diameter</label><output id="diameter-out" for="diameter"></output><input id="diameter" type="range" min="40" max="140" step="1" value="80"></div>
+  <div class="control"><label for="wall">Wall thickness [mm]</label><input id="wall" type="number" min="0" step="any" value="2" required aria-describedby="wall-note"></div>
+  <p id="wall-note" class="muted" role="status" hidden></p>
+  <div class="control"><label for="material">Tube material</label><select id="material"><option value="aluminium" selected>Aluminium</option><option value="steel">Steel</option></select></div>
+  <p id="section-properties" class="muted"></p>
   <div class="control"><label for="grating-span">Distance between gratings</label><output id="grating-span-out" for="grating-span"></output><input id="grating-span" type="range" min=".4" max="5.813" step=".001" value="3.508"></div>
   <div class="control strouhal-controls" id="spacing-control"><label for="spacing">In-line tube spacing (centre to centre)</label><output id="spacing-out" for="spacing"></output><input id="spacing" type="range" min="80" max="2500" step="1" value="250"></div>
   <div class="control"><label for="damping">Damping (logarithmic decrement)</label><output id="damping-out" for="damping"></output><input id="damping" type="range" min=".005" max=".1" step=".001" value=".012"></div>
@@ -152,14 +156,18 @@ footer{margin-top:16px;font-size:.86rem;color:#465e6d}
   <p id="reference-floor" class="muted response-note" hidden>A.10 recommends a minimum of 10,000 cycles where the check applies. The table shows the raw counts.</p>
   <p class="muted response-note">Approach 2 uses Table A.6 with K<sub>a</sub> = K<sub>a,max</sub> (the 0% turbulence reference). The design-life average is the raw count divided by the design life in seconds. It gives no stress-range spectrum.</p>
 </section>
-<footer>The wall thickness is 2 mm. The row model assumes uncoupled tubes in line with the wind. Pins restrain cross-wind translation. Fixed supports also restrain rotation.</footer>
+<footer>The row model assumes uncoupled tubes in line with the wind. Pins restrain cross-wind translation. Fixed supports also restrain rotation.</footer>
 </main>
 <script>
 "use strict";
 const model = {
-  wall: .002, modulus: 70e9, density: 2700, airDensity: 1.226, airViscosity: 15e-6,
+  airDensity: 1.226, airViscosity: 15e-6,
   minSpan: .40, tip: .05, bandwidth: .30, secondsPerYear: 3.2e7, windFactor: .20,
   approach2Bandwidth: .15, screen: 1.25, cycleMinimum: 1e4
+};
+const materials = {
+  aluminium: {modulus: 70e9, density: 2700},
+  steel: {modulus: 210e9, density: 7850}
 };
 
 function rowStrouhal(diameter, spacing) {
@@ -172,15 +180,15 @@ function rawCycles(frequency, ratio, years, bandwidth = model.bandwidth) {
   return 2 * model.secondsPerYear * years * frequency * bandwidth * r2 * Math.exp(-r2);
 }
 
-function tubeProperties(diameter) {
-  const inner = diameter - 2 * model.wall;
-  const ei = model.modulus * Math.PI / 64 * (diameter ** 4 - inner ** 4);
-  const massPerM = model.density * Math.PI / 4 * (diameter ** 2 - inner ** 2);
+function tubeProperties(diameter, wall, material) {
+  const inner = diameter - 2 * wall;
+  const area = Math.PI * wall * (diameter - wall);
+  const ei = material.modulus * area * (diameter ** 2 + inner ** 2) / 16;
+  const massPerM = material.density * area;
   return {ei, massPerM};
 }
 
-function firstMode(length, diameter, lower, upper, lowerFixed, upperFixed, meshSize = .12) {
-  const {ei, massPerM} = tubeProperties(diameter);
+function firstMode(length, {ei, massPerM}, lower, upper, lowerFixed, upperFixed, meshSize = .12) {
   const lengths = [lower, upper - lower, length - upper];
   const elementSize = Math.max(meshSize, length / 250);
   const subdivisions = lengths.map(span => Math.max(2, Math.round(span / elementSize)));
@@ -384,8 +392,7 @@ function responseAmplitude(mode, shape, diameter, forceMultiplier, st, critical,
   return {reason: "The A.7 amplitude iteration did not converge."};
 }
 
-function uniformCantilever(height, diameter) {
-  const {ei, massPerM} = tubeProperties(diameter);
+function uniformCantilever(height, {ei, massPerM}) {
   // First root of cos(beta) cosh(beta) = -1 for a fixed–free beam.
   const beta = 1.875104068711961;
   const frequency = (beta / height) ** 2 * Math.sqrt(ei / massPerM) / (2 * Math.PI);
@@ -429,9 +436,9 @@ function approach2(height, diameter, massPerM, st, critical, damping) {
   return {amp: sigma * kp, sigma, kp, cc, ka, scruton};
 }
 
-function updateReference(height, diameter, wind, years, damping) {
+function updateReference(height, diameter, section, wind, years, damping) {
   const st = .18;
-  const reference = uniformCantilever(height, diameter);
+  const reference = uniformCantilever(height, section);
   const critical = reference.frequency * diameter / st;
   const screened = critical > model.screen * wind;
   const a1 = screened ? {reason: "Screened by A.1"} :
@@ -506,10 +513,14 @@ function beamDiagrams(mode, shape, amplitude) {
 }
 
 const get = id => document.getElementById(id);
-const controls = ["wind", "life", "diameter", "lower", "upper", "grating-span", "spacing", "damping", "manual", "source", "lower-type", "upper-type"];
+const controls = ["wind", "life", "diameter", "material", "lower", "upper", "grating-span", "spacing", "damping", "manual", "source", "lower-type", "upper-type"];
 const defaults = Object.fromEntries(controls.map(id => [id, get(id).value]));
 const lengthInput = get("total-length");
 const initialLength = Number(lengthInput.defaultValue);
+const wallInput = get("wall");
+const initialWall = Number(wallInput.defaultValue);
+const diameterInput = get("diameter");
+const initialMinDiameter = Number(diameterInput.min);
 const number = id => Number(get(id).value);
 const fixed = id => get(id + "-type").value === "fixed";
 const put = (id, value) => { get(id).textContent = value; };
@@ -798,6 +809,7 @@ function drawChart(frequency, wind, diameter, st, years, screened) {
 }
 
 let length = initialLength;
+let wallMM = initialWall;
 const arrangementInputs = document.querySelectorAll("[data-arrangement]");
 let arrangement = "row";
 function setArrangement(value) {
@@ -827,6 +839,9 @@ function update(changed) {
   lower = Math.max(model.tip, lower);
   setSupportControls(lower, upper);
   const diameterMM = number("diameter"), diameter = diameterMM / 1000;
+  const materialKey = get("material").value;
+  const material = materials[materialKey];
+  const section = tubeProperties(diameter, wallMM / 1000, material);
   const spacingControl = get("spacing");
   spacingControl.min = diameterMM;
   const spacingMM = Math.max(diameterMM, number("spacing")), spacing = spacingMM / 1000;
@@ -838,10 +853,10 @@ function update(changed) {
   put("active-arrangement", isRow ? "In-line tube row" : "Isolated tube");
   const damping = number("damping");
   const wind = number("wind"), years = number("life");
-  const newGeometry = [length, diameter, lower, upper, fixed("lower"), fixed("upper")].join(",");
+  const newGeometry = [length, diameter, wallMM, materialKey, lower, upper, fixed("lower"), fixed("upper")].join(",");
   if (newGeometry !== geometryKey) {
     geometryKey = newGeometry;
-    beamMode = firstMode(length, diameter, lower, upper, fixed("lower"), fixed("upper"));
+    beamMode = firstMode(length, section, lower, upper, fixed("lower"), fixed("upper"));
     shape = modeShape(beamMode);
     drawBeam(length, lower, upper);
   }
@@ -872,6 +887,8 @@ function update(changed) {
   put("wind-out", wind.toFixed(1) + " m/s");
   put("life-out", years + " years");
   put("diameter-out", diameterMM + " mm");
+  put("section-properties", "E " + material.modulus / 1e9 + " GPa · Density " +
+    material.density + " kg/m³ · Tube mass " + section.massPerM.toFixed(3) + " kg/m");
   put("lower-out", lower.toFixed(3) + " m");
   put("upper-out", upper.toFixed(3) + " m");
   put("grating-span-out", (upper - lower).toFixed(3) + " m");
@@ -893,10 +910,10 @@ function update(changed) {
       critical, wind, damping, lower, upper});
   }
   const height = get("reference-overhang").value === "upper" ? length - upper : lower;
-  const nextReferenceKey = [height, diameter, wind, years, damping].join(",");
+  const nextReferenceKey = [height, diameter, wallMM, materialKey, wind, years, damping].join(",");
   if (nextReferenceKey !== referenceKey) {
     referenceKey = nextReferenceKey;
-    updateReference(height, diameter, wind, years, damping);
+    updateReference(height, diameter, section, wind, years, damping);
   }
   drawChart(frequency, wind, diameter, st, years, screened);
 }
@@ -914,9 +931,25 @@ lengthInput.addEventListener("change", () => {
   lengthInput.value = length.toFixed(3);
   update("total-length");
 });
+wallInput.addEventListener("change", () => {
+  const nextWall = wallInput.valueAsNumber;
+  const valid = nextWall > 0 && 2 * nextWall < number("diameter");
+  if (valid) {
+    wallMM = nextWall;
+    diameterInput.min = Math.max(initialMinDiameter, Math.floor(2 * wallMM) + 1);
+  }
+  wallInput.value = wallMM;
+  put("wall-note", valid ? "" : "Enter a positive wall thickness below half the outside diameter. Still using " + wallMM + " mm.");
+  get("wall-note").hidden = valid;
+  update();
+});
 get("reset").addEventListener("click", () => {
   length = initialLength;
   lengthInput.value = length.toFixed(3);
+  wallMM = initialWall;
+  wallInput.value = wallMM;
+  diameterInput.min = initialMinDiameter;
+  get("wall-note").hidden = true;
   setSupportControls(Number(defaults.lower), Number(defaults.upper));
   setArrangement("row");
   get("reference-overhang").value = "lower";
