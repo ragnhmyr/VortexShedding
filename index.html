@@ -29,6 +29,7 @@ canvas{display:block;width:100%;height:400px}
 .control{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:3px 8px;margin:12px 0}
 .control label{font-size:.9rem;font-weight:600}
 .control output{font-size:.87rem;font-variant-numeric:tabular-nums;color:#365564}
+.control small{grid-column:1/-1}
 input[type=range]{grid-column:1/-1;width:100%;margin:4px 0}
 input[type=number]{font:inherit;color:inherit;max-width:8rem;border:1px solid #b7cbd1;border-radius:6px;padding:5px 8px}
 .arrangement{margin:12px 0;padding:0;border:0}
@@ -64,7 +65,7 @@ footer{margin-top:16px;font-size:.86rem;color:#465e6d}
 <main>
 <header>
   <h1>Vortex-shedding cycle explorer</h1>
-  <p class="muted">PD 6688-1-4 · A.10 load cycles · <span id="active-arrangement">In-line tube row</span> · Bandwidth 0.30</p>
+  <p class="muted">PD 6688-1-4 · A.10 load cycles · <span id="active-arrangement">In-line tube row</span> · Bandwidth <span id="active-bandwidth">0.30</span></p>
 </header>
 <div class="layout">
 <section aria-labelledby="cycles-heading">
@@ -85,6 +86,12 @@ footer{margin-top:16px;font-size:.86rem;color:#465e6d}
   <div class="legend"><span><i class="point"></i> Selected case</span><span><i class="dotted"></i> Cycle contours</span><span><i></i> Screened by A.1</span></div>
   <div class="control"><label for="wind">Characteristic mean wind speed</label><output id="wind-out" for="wind"></output><input id="wind" type="range" min="5" max="35" step=".1" value="11.2"></div>
   <div class="control"><label for="life">Design life</label><output id="life-out" for="life"></output><input id="life" type="range" min="1" max="60" step="1" value="10"></div>
+  <div class="control">
+    <label for="bandwidth">Approach 1 bandwidth ε₀</label>
+    <output id="bandwidth-out" for="bandwidth">0.30</output>
+    <input id="bandwidth" type="range" min=".10" max=".30" step=".01" value=".30" aria-describedby="bandwidth-note">
+    <small id="bandwidth-note">“The bandwidth factor ε₀ is in the range 0,1 to 0,3. It may be taken as ε₀ = 0,3.” PD 6688-1-4:2015, A.1.5.2.6, Note 3.</small>
+  </div>
   <div class="source"><label for="source">Frequency source</label><select id="source"><option value="beam">First beam mode</option><option value="manual">Manual frequency</option></select><button id="reset" type="button">Reset</button></div>
   <div class="control" id="manual-control" hidden><label for="manual">Manual frequency</label><output id="manual-out" for="manual"></output><input id="manual" type="range" min=".1" max="50" step=".01" value="4.86"></div>
 </section>
@@ -159,7 +166,7 @@ footer{margin-top:16px;font-size:.86rem;color:#465e6d}
     <thead><tr><th scope="col">Quantity</th><th scope="col">Approach 1</th><th scope="col">Approach 2</th></tr></thead>
     <tbody>
       <tr><th scope="row">Peak tip displacement</th><td id="reference-a1-peak"></td><td id="reference-a2-peak"></td></tr>
-      <tr><th scope="row">Bandwidth</th><td>0.30</td><td>0.15</td></tr>
+      <tr><th scope="row">Bandwidth</th><td id="reference-a1-bandwidth">0.30</td><td>0.15</td></tr>
       <tr><th scope="row">Raw lifetime cycles</th><td id="reference-a1-cycles"></td><td id="reference-a2-cycles"></td></tr>
       <tr><th scope="row">Lifetime average</th><td id="reference-a1-average"></td><td id="reference-a2-average"></td></tr>
     </tbody>
@@ -174,7 +181,7 @@ footer{margin-top:16px;font-size:.86rem;color:#465e6d}
 "use strict";
 const model = {
   airDensity: 1.226, airViscosity: 15e-6,
-  minSpan: .40, tip: .05, bandwidth: .30, secondsPerYear: 3.2e7, windFactor: .20,
+  minSpan: .40, tip: .05, secondsPerYear: 3.2e7, windFactor: .20,
   approach2Bandwidth: .15, screen: 1.25, cycleMinimum: 1e4
 };
 const materials = {
@@ -187,7 +194,7 @@ function rowStrouhal(diameter, spacing) {
   return ratio <= 9 ? .10 + .085 * Math.log10(ratio) : .18;
 }
 
-function rawCycles(frequency, ratio, years, bandwidth = model.bandwidth) {
+function rawCycles(frequency, ratio, years, bandwidth) {
   const r2 = ratio * ratio;
   return 2 * model.secondsPerYear * years * frequency * bandwidth * r2 * Math.exp(-r2);
 }
@@ -449,7 +456,7 @@ function approach2(height, diameter, massPerM, st, critical, damping) {
   return {amp: sigma * kp, sigma, kp, cc, ka, scruton};
 }
 
-function updateReference(height, diameter, section, wind, years, damping) {
+function updateReference(height, diameter, section, wind, years, damping, bandwidth) {
   const st = .18;
   const reference = uniformCantilever(height, section);
   const critical = reference.frequency * diameter / st;
@@ -459,7 +466,7 @@ function updateReference(height, diameter, section, wind, years, damping) {
   const a2 = approach2(height, diameter, reference.massPerM, st, critical, damping);
   const lifetime = years * model.secondsPerYear;
   const ratio = critical / (model.windFactor * wind);
-  const n1 = rawCycles(reference.frequency, ratio, years);
+  const n1 = rawCycles(reference.frequency, ratio, years, bandwidth);
   const n2 = rawCycles(reference.frequency, ratio, years, model.approach2Bandwidth);
   put("reference-inputs", "Length " + height.toFixed(3) + " m · Frequency " + reference.frequency.toFixed(2) +
     " Hz · Critical wind " + critical.toFixed(2) + " m/s · St " + st.toFixed(2) +
@@ -472,7 +479,7 @@ function updateReference(height, diameter, section, wind, years, damping) {
   put("reference-a2-average", screened ? "—" : rate(n2 / lifetime) + " cycles/s");
   put("reference-a2-factors", screened ? "" : "Approach 2 RMS displacement " + (1000 * a2.sigma).toFixed(1) +
     " mm · Peak factor " + a2.kp.toFixed(3) + " · Cc " + a2.cc.toFixed(4) + " · Ka " + a2.ka.toFixed(3));
-  get("reference-floor").hidden = screened || n2 >= model.cycleMinimum;
+  get("reference-floor").hidden = screened || Math.min(n1, n2) >= model.cycleMinimum;
 }
 
 function beamDiagrams(mode, shape, amplitude, sectionModulus) {
@@ -528,7 +535,7 @@ function beamDiagrams(mode, shape, amplitude, sectionModulus) {
 }
 
 const get = id => document.getElementById(id);
-const controls = ["wind", "life", "diameter", "material", "lower", "upper", "grating-span", "spacing", "damping", "manual", "source", "lower-type", "upper-type"];
+const controls = ["wind", "life", "bandwidth", "diameter", "material", "lower", "upper", "grating-span", "spacing", "damping", "manual", "source", "lower-type", "upper-type"];
 const defaults = Object.fromEntries(controls.map(id => [id, get(id).value]));
 const lengthInput = get("total-length");
 const initialLength = Number(lengthInput.defaultValue);
@@ -718,7 +725,7 @@ function colour(value) {
   return palette[i].map((channel, c) => Math.round(channel + (normalized - i) * (palette[i + 1][c] - channel)));
 }
 let chartKey = "";
-function drawChart(frequency, wind, diameter, st, years, screened) {
+function drawChart(frequency, wind, diameter, st, years, screened, bandwidth) {
   const width = canvas.clientWidth;
   const height = canvas.clientHeight;
   if (!width || !height) return;
@@ -728,7 +735,7 @@ function drawChart(frequency, wind, diameter, st, years, screened) {
   const min = frequency < 1 ? 0 : 1;
   const x = f => plot.x + plot.w * (f - min) / (max - min);
   const y = v => plot.y + plot.h * (35 - v) / 30;
-  const key = [width, height, dpr, min, max, diameter, st, years].join(",");
+  const key = [width, height, dpr, min, max, diameter, st, years, bandwidth].join(",");
   if (key !== chartKey) {
     chartKey = key;
     for (const layer of [canvas, background]) {
@@ -748,7 +755,7 @@ function drawChart(frequency, wind, diameter, st, years, screened) {
         const f = min + (max - min) * (col + .5) / map.width;
         const critical = diameter * f / st;
         const rgb = critical > model.screen * v ? [230,235,239] :
-          colour(rawCycles(f, critical / (model.windFactor * v), years));
+          colour(rawCycles(f, critical / (model.windFactor * v), years, bandwidth));
         pixels.data.set([...rgb, 255], 4 * (row * map.width + col));
       }
     }
@@ -768,7 +775,7 @@ function drawChart(frequency, wind, diameter, st, years, screened) {
       let inside = false;
       // At a given ratio, A.10 is linear in frequency. Trace each contour in ratio space.
       for (let r = .001; r <= model.screen / model.windFactor; r += .002) {
-        const f = level / rawCycles(1, r, years);
+        const f = level / rawCycles(1, r, years, bandwidth);
         const v = diameter * f / (st * model.windFactor * r);
         if (f < min || f > max || v < 5 || v > 35) {
           inside = false;
@@ -901,9 +908,13 @@ function update(changed) {
   const critical = frequency * diameter / st;
   const v0 = model.windFactor * wind;
   const screened = critical > model.screen * wind;
-  const count = rawCycles(frequency, critical / v0, years);
+  const bandwidth = number("bandwidth");
+  const count = rawCycles(frequency, critical / v0, years, bandwidth);
   const average = count / (years * model.secondsPerYear);
   put("count", screened ? "Screened by A.1" : scientific(count));
+  put("active-bandwidth", bandwidth.toFixed(2));
+  put("bandwidth-out", bandwidth.toFixed(2));
+  put("reference-a1-bandwidth", bandwidth.toFixed(2));
   get("minimum").hidden = screened || count >= model.cycleMinimum;
   put("per-second", screened ? "—" : rate(average) + " cycles/s");
   put("per-minute", screened ? "" : rate(average * 60) + " cycles/min");
@@ -942,12 +953,12 @@ function update(changed) {
       critical, wind, damping, lower, upper});
   }
   const height = get("reference-overhang").value === "upper" ? length - upper : lower;
-  const nextReferenceKey = [height, diameter, wallMM, materialKey, wind, years, damping].join(",");
+  const nextReferenceKey = [height, diameter, wallMM, materialKey, wind, years, damping, bandwidth].join(",");
   if (nextReferenceKey !== referenceKey) {
     referenceKey = nextReferenceKey;
-    updateReference(height, diameter, section, wind, years, damping);
+    updateReference(height, diameter, section, wind, years, damping, bandwidth);
   }
-  drawChart(frequency, wind, diameter, st, years, screened);
+  drawChart(frequency, wind, diameter, st, years, screened, bandwidth);
 }
 
 for (const id of controls) get(id).addEventListener("input", () => update(id));
